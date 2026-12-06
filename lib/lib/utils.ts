@@ -1,0 +1,160 @@
+import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
+import type { Item } from "./types";
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+/* ---------- search ---------- */
+
+export const normalize = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/** Very small English stemmer so "tomatoes" finds "Tomato" and "eggs" finds "Egg". */
+const stem = (w: string) =>
+  w.length <= 3
+    ? w
+    : w
+        .replace(/ies$/, "y")
+        .replace(/(oes|ses|xes|ches|shes)$/, (m) => m.slice(0, -2))
+        .replace(/s$/, "");
+
+export function matchesQuery(text: string, query: string) {
+  const terms = normalize(query).split(" ").filter(Boolean).map(stem);
+  if (terms.length === 0) return true;
+  const hay = normalize(text).split(" ").map(stem).join(" ");
+  return terms.every((t) => hay.includes(t));
+}
+
+/** "Tomatoes", "tomato" and "TOMATO " all give the same key. */
+export const nameKey = (name: string) => normalize(name).split(" ").map(stem).join(" ");
+
+/** Two items are "the same thing" if their stemmed names and storage location match. */
+export const mergeKey = (name: string, location: string) => `${nameKey(name)}|${location}`;
+
+/* ---------- stock & expiry ---------- */
+
+export type StockStatus = "ok" | "low" | "out";
+
+/** Simple count-based status. Prefer stockOf() in lib/stock.ts, which also knows levels and predictions. */
+export function stockStatus(item: Pick<Item, "quantity" | "low_threshold">): StockStatus {
+  const q = Number(item.quantity);
+  if (q <= 0) return "out";
+  if (q <= Number(item.low_threshold ?? 0)) return "low";
+  return "ok";
+}
+
+export function toISODate(dt: Date) {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`;
+}
+
+/** Local (not UTC) date, so "today" is correct in Sydney too. */
+export const todayISO = () => toISODate(new Date());
+
+export function addDays(iso: string, days: number) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return toISODate(new Date(y, m - 1, d + days));
+}
+
+export function daysUntil(date: string | null): number | null {
+  if (!date) return null;
+  const [y, m, d] = date.split("-").map(Number);
+  const target = new Date(y, m - 1, d).getTime();
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return Math.round((target - today) / 86_400_000);
+}
+
+export function isExpiringSoon(item: Pick<Item, "expiry_date" | "quantity">) {
+  const d = daysUntil(item.expiry_date);
+  return d !== null && d <= 3 && Number(item.quantity) > 0;
+}
+
+export function expiryLabel(date: string | null): { text: string; tone: "red" | "amber" | "zinc" } | null {
+  const days = daysUntil(date);
+  if (days === null) return null;
+  if (days < 0) return { text: `Expired ${-days}d ago`, tone: "red" };
+  if (days === 0) return { text: "Expires today", tone: "red" };
+  if (days <= 3) return { text: `${days}d left`, tone: "amber" };
+  if (days <= 30) return { text: `${days}d left`, tone: "zinc" };
+  const pretty = new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return { text: `Exp ${pretty}`, tone: "zinc" };
+}
+
+export function formatQty(q: number) {
+  const n = Number(q);
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+}
+
+export const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
+
+/* ---------- money ---------- */
+
+const CURRENCY = process.env.NEXT_PUBLIC_CURRENCY || "AUD";
+let moneyFormat: Intl.NumberFormat | null = null;
+
+function money() {
+  if (!moneyFormat) {
+    try {
+      moneyFormat = new Intl.NumberFormat(undefined, { style: "currency", currency: CURRENCY, currencyDisplay: "narrowSymbol" });
+    } catch {
+      moneyFormat = new Intl.NumberFormat(undefined, { style: "currency", currency: CURRENCY });
+    }
+  }
+  return moneyFormat;
+}
+
+export function formatMoney(n: number | string | null | undefined) {
+  if (n === null || n === undefined || n === "") return "—";
+  const v = Number(n);
+  return Number.isFinite(v) ? money().format(v) : "—";
+}
+
+export const currencySymbol = () => money().formatToParts(0).find((p) => p.type === "currency")?.value ?? "$";
+
+export const formatShortDate = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "2-digit" });
+
+/* ---------- emoji ---------- */
+
+const KEYWORD_EMOJI: [RegExp, string][] = [
+  [/watermelon/, "🍉"], [/egg/, "🥚"], [/milk/, "🥛"], [/banana/, "🍌"], [/apple/, "🍎"],
+  [/pear/, "🍐"], [/chicken/, "🍗"], [/bacon/, "🥓"], [/beef|steak|mince|lamb|pork/, "🥩"],
+  [/prawn|shrimp/, "🦐"], [/fish|salmon|tuna/, "🐟"], [/croissant/, "🥐"], [/bread|loaf|bun|roll/, "🍞"],
+  [/cheese/, "🧀"], [/butter/, "🧈"], [/rice/, "🍚"], [/pasta|spaghetti|noodle/, "🍝"],
+  [/tomato/, "🍅"], [/carrot/, "🥕"], [/potato/, "🥔"], [/onion/, "🧅"], [/garlic/, "🧄"],
+  [/avocado/, "🥑"], [/lemon|lime/, "🍋"], [/orange|mandarin/, "🍊"], [/grape/, "🍇"],
+  [/berr/, "🍓"], [/broccoli/, "🥦"], [/lettuce|spinach|salad|kale/, "🥬"], [/cucumber/, "🥒"],
+  [/zucchini|courgette/, "🥒"], [/capsicum|pepper/, "🫑"], [/mushroom/, "🍄"], [/corn/, "🌽"], [/coffee/, "☕"], [/\btea\b/, "🍵"],
+  [/juice/, "🧃"], [/water/, "💧"], [/beer|wine/, "🍷"], [/chocolate/, "🍫"], [/ice cream/, "🍨"],
+  [/yoghurt|yogurt/, "🥣"], [/cereal|oat/, "🥣"], [/honey/, "🍯"], [/oil/, "🫒"], [/salt/, "🧂"],
+  [/biscuit|cookie/, "🍪"], [/chip|crisp/, "🥔"], [/toilet|tissue|paper towel/, "🧻"],
+  [/soap|shampoo|detergent|wash/, "🧴"],
+];
+
+const CATEGORY_EMOJI: Record<string, string> = {
+  Produce: "🥦",
+  "Dairy & Eggs": "🥛",
+  "Meat & Seafood": "🥩",
+  Bakery: "🍞",
+  "Pantry Staples": "🥫",
+  Frozen: "🧊",
+  Snacks: "🍿",
+  Beverages: "🧃",
+  Household: "🧽",
+  "Personal Care": "🧴",
+  Other: "🛒",
+};
+
+export function emojiFor(name: string, category?: string) {
+  const n = normalize(name);
+  for (const [re, e] of KEYWORD_EMOJI) if (re.test(n)) return e;
+  return CATEGORY_EMOJI[category ?? ""] ?? "🛒";
+}
