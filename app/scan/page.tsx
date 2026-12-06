@@ -25,6 +25,7 @@ import { useAuth } from "@/lib/auth";
 import { compressImage } from "@/lib/image";
 import { saveAliases, useInventory, useItems } from "@/lib/inventory";
 import { useOnline } from "@/lib/offline";
+import { RECEIPT_EVENT, takePendingReceipt } from "@/lib/capture-handoff";
 import { useShoppingActions } from "@/lib/shopping";
 import { trackingOf } from "@/lib/stock";
 import { enqueueReceipt, loadQueuedReceipt, removeQueuedReceipt } from "@/lib/receipt-queue";
@@ -78,6 +79,18 @@ function ScanScreen() {
   );
 
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
+
+  // A photo taken with the + camera: read it straight away.
+  useEffect(() => {
+    const pickUp = () => {
+      const file = takePendingReceipt();
+      if (file) void handleFile({ target: { files: [file] as unknown as FileList } });
+    };
+    pickUp();
+    window.addEventListener(RECEIPT_EVENT, pickUp);
+    return () => window.removeEventListener(RECEIPT_EVENT, pickUp);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Open a saved receipt for review: /scan?review=<id>
   useEffect(() => {

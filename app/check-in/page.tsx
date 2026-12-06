@@ -123,7 +123,7 @@ export default function CheckInPage() {
               <RotateCcw className="size-4" /> Undo
             </Button>
           )}
-          <Link href="/" aria-label="Close" className={buttonClass("ghost", "icon")}>
+          <Link href="/kitchen" aria-label="Close" className={buttonClass("ghost", "icon")}>
             <X className="size-5" />
           </Link>
         </div>
@@ -142,7 +142,7 @@ export default function CheckInPage() {
           <div className="text-5xl">🎉</div>
           <h2 className="mt-3 text-lg font-semibold">Nothing to check right now</h2>
           <p className="mt-1 text-sm text-zinc-500">Pantrio asks here when something might be finished, based on how fast you usually use it.</p>
-          <Link href="/" className={cn(buttonClass("primary"), "mt-6")}>
+          <Link href="/kitchen" className={cn(buttonClass("primary"), "mt-6")}>
             Back to kitchen
           </Link>
         </div>
@@ -162,7 +162,7 @@ export default function CheckInPage() {
                 <ShoppingCart className="size-4" /> Shopping list
               </Link>
             )}
-            <Link href="/" className={buttonClass("primary")}>
+            <Link href="/kitchen" className={buttonClass("primary")}>
               Back to kitchen
             </Link>
           </div>

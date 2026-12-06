@@ -103,6 +103,9 @@ export function useShoppingActions() {
     });
 
     return {
+      /** The list as it is right now, including changes not synced yet. */
+      entries: () => current(),
+
       /** Adds something to the list (does nothing if it's already there). */
       add(name: string, opts: { item?: Item | null; quantity?: number; note?: string | null } = {}): AddResult {
         const clean = name.trim();

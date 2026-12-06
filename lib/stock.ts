@@ -208,3 +208,22 @@ export function shouldAutoList(item: Item, s: Stock, today = todayISO()) {
   const last = later(item.purchase_date, localDate(item.confirmed_at));
   return !!last && daysBetween(last, today) <= 45; // don't flood the list with things finished long ago
 }
+
+/* ---------------------------------------------------------------- freshness rings */
+
+/**
+ * How full the ring around an item is (0–1), and whether it's drawn dashed ("probably finished").
+ * Staples: their level. Fresh food and packs with a learned usage rate: time since purchase.
+ * Otherwise: full, or a short ring when it's at or below its "remind me" level.
+ */
+export function freshness(item: Item, s: Stock = stockOf(item), today = todayISO()): { f: number; dashed: boolean } {
+  if (s.status === "out" || s.status === "probably") return { f: 0, dashed: true };
+  if (s.tracking === "staple") return { f: s.level ?? 1, dashed: false };
+  if (s.status === "low") return { f: 0.25, dashed: false };
+  const bought = item.purchase_date ?? localDate(item.created_at);
+  if (s.usageDays && bought) {
+    const used = Math.max(0, daysBetween(bought, today)) / s.usageDays;
+    return { f: Math.min(1, Math.max(0.12, 1 - used)), dashed: false };
+  }
+  return { f: 1, dashed: false };
+}

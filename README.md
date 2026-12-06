@@ -9,6 +9,8 @@ You can scan a receipt, add items by hand, and check "Do I have eggs?" in a seco
 
 ## Upgrading from an earlier download (do this first)
 
+> **New in this version: the redesign.** Today home, visual kitchen and gestures. Run `npm install` (new barcode scanner package) and **run `supabase/schema.sql` again** (adds product photos).
+
 > **The app was renamed from PantryPal to Pantrio.** The zip now unzips to a `pantrio/` folder. Copy your `.env.local` across from the old folder.
 > Anything saved on your devices under the old name (unsynced changes, offline receipt photos, settings) is moved over automatically the first time Pantrio opens. Your Supabase data is not affected.
 
@@ -127,6 +129,56 @@ npm run build && npm start      # http://localhost:3000
 6. **Receipt queue:** go Offline again, open **Scan** and upload a receipt photo. You'll see *Receipt saved* and a "Waiting for signal" entry under **Saved receipts**. Go back online. Within a few seconds the entry changes to *Scanning…* and then *Ready to review*, and a toast appears. Tap **Review**, check the items and add them.
 
 On a phone: open the deployed app once, add it to your home screen, turn on flight mode and open it.
+
+## The redesign
+
+**Look:** spruce teal and mango on cool grey-green neutrals. Headings are Bricolage Grotesque and text is Nunito Sans. The whole palette lives in `app/globals.css`, which remaps Tailwind's `emerald`, `amber`, `orange`, `sky` and `zinc` colours, so changing colours again means editing one file.
+
+**Navigation:**
+- **Phone:** **Today · Kitchen · + · List · Recipes** along the bottom. Search (⌘K), Spending and Household are in the header. Sign out is on the Household screen.
+- **Laptop:** a sidebar with every screen and the ⌘K command bar.
+
+### 1. Today (`app/page.tsx`)
+- **Cards:** one short stack instead of banners and stat tiles, showing at most 3 cards you can answer in place:
+  - **Quick check:** *Still have Lite Milk?* with Finished / Still have it, or Full / Half / Low for staples.
+  - **Receipts ready:** saved receipts that have been read and are waiting for review.
+  - **Tonight:** the recent recipe idea that needs the least shopping, with **Add N** to your list. Without ideas yet, it links to Recipes.
+  - **Use soon:** things close to their use-by date.
+- **Card layout:** swipe sideways on a phone; on a laptop the cards sit side by side. When nothing needs you, it says so.
+- **I'm at the shop** opens **store mode** (`/store`), a full-screen view with no navigation:
+  - a big "Do I have…?" search with instant answers
+  - the list grouped by aisle, with big tick boxes
+  - the screen stays on (where the browser supports it)
+  - "Forgot something?" to add items, and **Done shopping** to scan the receipt or restock without one.
+- **Your kitchen** cards link to each shelf.
+
+### 2. Visual kitchen (`app/kitchen/page.tsx`)
+- **Freshness rings:** every item has a picture with a ring that empties as it's used up. Full teal means plenty, a short mango ring means running low, and dashed grey means probably finished. The ring uses the same predictions as before: staple levels, or time since purchase compared with your usual usage. See `freshness()` in `lib/stock.ts`.
+- **Pictures:** a product photo when the item was added by barcode, otherwise a food icon picked from the name (`lib/food.ts`). Names wrap onto two lines instead of being cut off.
+- **Shelf tabs:** All · Fridge · Freezer · Pantry, plus *Running low* and *Expiring* filters, and a **Tiles / List** toggle that's remembered.
+- **Search:** "Do I have…?" still answers right in the Kitchen screen.
+
+### 3. Gestures and capture
+- **Swipe in the Kitchen list:**
+  - **Right** = used one. Weighed items are halved, and staples drop a level.
+  - **Left** = add to list.
+  - **Press and hold** (or right-click) on a tile or row = quick actions.
+  - Keyboard: ← / → on a focused row.
+- **Undo everywhere:** every quick action shows **Undo** and gives a short vibration on Android (`lib/quick-actions.ts`).
+- **+ opens the camera,** with modes (`components/capture.tsx`):
+  - **Receipt:** take or upload a photo, which goes to the usual review screen.
+  - **Barcode:** live camera scanning with `@zxing/browser`, or type the number. Unknown products are looked up in **Open Food Facts** (free, no key) for name, size, category and photo. A product you already have offers **Bought another** or **It's finished**.
+  - **Voice:** uses the browser's speech recognition (Chrome, Edge, Safari). Say *"used the last of the milk and add avocados to the list"*.
+  - **Type:** the same as Voice, typed.
+  - Voice and Type show **"Pantrio will…"** first and only act when you tap **Do it**. Common phrasings are understood on the device (`lib/commands.ts`). Anything else goes to Gemini through `/api/command`, which can only choose from your real items.
+- **Command bar:** ⌘K / Ctrl+K anywhere, or the search bar on Today (`components/command-bar.tsx`). Ask *do I have rice?*, give an instruction, open an item, or jump to any screen.
+
+### Testing the camera and voice on your phone
+Camera, barcode and voice need **HTTPS** (or `localhost`):
+```bash
+npx next dev --experimental-https -H 0.0.0.0
+```
+Then open `https://<your-laptop-IP>:3000` on the phone, on the same Wi-Fi, and accept the certificate warning. Vibration only works on Android; iPhones ignore it.
 
 ## Keeping the kitchen accurate (without deleting)
 
@@ -275,12 +327,15 @@ Everyone in a household shares **one inventory, shopping list, purchase history 
 ## Project structure
 ```
 app/
-  page.tsx            Inventory (search, filters, grouped list)
+  page.tsx            Today: cards, store-mode entry, shelves
   scan/page.tsx       Receipt capture → reading animation → review → add
   shopping/page.tsx   Low and out-of-stock list
   household/page.tsx  Members, invite code, rename, leave
   join/page.tsx       Accept an invite (preview → bring items or start fresh → join)
   spending/page.tsx   Spending & prices dashboard
+  kitchen/page.tsx    Visual kitchen: rings, shelf tabs, tiles/list, swipes
+  store/page.tsx      Store mode (full screen)
+  api/command/route.ts  Server-only: turns a sentence into actions on your real items
   check-in/page.tsx   Quick check: swipe cards
   recipes/page.tsx    Recipe ideas & saved recipes
   api/recipes/route.ts  Server-only: builds the prompt from your kitchen, calls Gemini, validates, stores
@@ -303,6 +358,11 @@ lib/
   rename-migration.ts One-time move of on-device data saved under the old name (PantryPal)
   spending.ts         Periods, purchase totals and the 24-month purchase query
   receipt-date.ts     Safe reading of receipt dates (DD/MM vs MM/DD, plausibility)
+  food.ts             Food type from a name: icon, likely category, store aisle
+  quick-actions.ts    One-tap actions (used one, finished, add to list…) with haptics + Undo
+  answer.ts           "Do I have…?" answers, shared by Kitchen, store mode and ⌘K
+  commands.ts         Understands typed/spoken instructions (on device, AI fallback)
+  barcode.ts          Open Food Facts product lookup
   types.ts, utils.ts  Types, search stemming, expiry and emoji helpers
   supabase.ts, auth.tsx, image.ts
 supabase/schema.sql   Tables, households, shopping list, indexes, RLS, realtime, storage, functions (safe to re-run)
@@ -325,6 +385,7 @@ supabase/one-time-fixes.sql  Run once: fixes month-first receipt dates, removes 
 - [x] Automatic "probably finished" + quick check
 - [x] Recipe ideas from fresh food & staples
 - [x] "I cooked this": update the kitchen from a recipe in one tap
+- [x] Redesign: Today home, visual kitchen with freshness rings, swipes, camera-first +, voice, ⌘K
 - [ ] Push notification for the quick check ("Still have milk?" from the lock screen)
 - [ ] Voice shortcut: "Hey Siri, we're out of milk"
 - [ ] Barcode scanning (`@zxing/browser`) to add an item in one tap

@@ -11,6 +11,7 @@ import { isOnList, useShoppingActions, useShoppingList } from "@/lib/shopping";
 import { CATEGORIES, LOCATIONS, LOCATION_LABEL, type Item, type NewItem, type StorageLocation, type Tracking } from "@/lib/types";
 import { cn, emojiFor } from "@/lib/utils";
 import { LOCATION_UI } from "./location-ui";
+import { FoodDisc, ItemPhoto } from "./item-photo";
 import { LevelButtons } from "./level-control";
 import { PriceHistory } from "./price-history";
 import { Button, Input, Label, MoneyInput, Select } from "./ui";
@@ -126,6 +127,8 @@ function ItemDialog({
           price: form.price,
           tracking: form.tracking,
           level: isStaple ? form.level : null,
+          barcode: preset?.barcode ?? null,
+          image_url: preset?.image_url ?? null,
         },
       ]);
       toast.success(r.merged ? `Topped up your ${base.name}` : `${base.name} added`);
@@ -165,9 +168,11 @@ function ItemDialog({
         <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-zinc-200 sm:hidden dark:bg-zinc-700" />
 
         <div className="flex items-center gap-3">
-          <span className="grid size-12 place-items-center rounded-2xl bg-zinc-100 text-2xl dark:bg-zinc-800">
-            {emojiFor(form.name, form.category)}
-          </span>
+          {item ? (
+            <ItemPhoto item={item} size={54} />
+          ) : (
+            <FoodDisc name={form.name || "item"} category={form.category} image={preset?.image_url ?? null} size={50} />
+          )}
           <h2 className="flex-1 truncate text-lg font-semibold">{item ? item.name || "Edit item" : "Add item"}</h2>
           {item && (
             <Button variant="secondary" size="sm" onClick={addToList} disabled={onList} aria-label={onList ? "On your shopping list" : "Add to shopping list"}>

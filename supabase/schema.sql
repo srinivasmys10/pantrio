@@ -181,6 +181,10 @@ alter table public.items
 
 alter table public.shopping_list add column if not exists auto_key text;
 
+-- Product photos from barcode scans
+alter table public.items add column if not exists image_url text;
+create index if not exists items_household_barcode_idx on public.items (household_id, barcode) where barcode is not null;
+
 alter table public.recipes
   add column if not exists cooked_count int not null default 0,
   add column if not exists last_cooked_at timestamptz;
