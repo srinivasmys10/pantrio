@@ -102,6 +102,7 @@ export function useInventory() {
         if (!uid) return { inserted: 0, merged: 0 };
         const now = nowISO();
         const byKey = new Map(current().map((i) => [mergeKey(i.name, i.location), i]));
+        const byBarcode = new Map(current().filter((i) => i.barcode).map((i) => [i.barcode as string, i]));
         const inserts = new Map<string, Item>();
         const merged = new Set<string>();
         const replaced = new Set<string>(); // fresh items already replaced in this batch: further lines add up
@@ -117,7 +118,7 @@ export function useInventory() {
           const store = cleanStore(row.store);
           const unitPrice = cleanMoney(row.price);
           const total = cleanMoney(row.total_price) ?? (unitPrice !== null ? round2(unitPrice * qty) : null);
-          const ex = byKey.get(key);
+          const ex = (row.barcode ? byBarcode.get(row.barcode) : undefined) ?? byKey.get(key);
           let itemId: string;
 
           if (ex && inserts.has(ex.id)) {
@@ -141,6 +142,8 @@ export function useInventory() {
               next.quantity = round2(Number(ex.quantity) + qty);
             }
 
+            if (row.barcode && !ex.barcode) patch.barcode = row.barcode;
+            if (row.image_url && !ex.image_url) patch.image_url = row.image_url;
             if (isNewer) {
               if (tracking === "staple" && Number(ex.level ?? 0) !== 1) patch.level = 1;
               patch.confirmed_at = now;
@@ -172,7 +175,8 @@ export function useInventory() {
               low_threshold: row.low_threshold ?? 0,
               purchase_date: purchasedOn,
               expiry_date: row.expiry_date,
-              barcode: null,
+              barcode: row.barcode ?? null,
+              image_url: row.image_url ?? null,
               receipt_id: row.receipt_id ?? null,
               last_store: store,
               last_price: unitPrice,
@@ -187,6 +191,7 @@ export function useInventory() {
             };
             inserts.set(item.id, item);
             byKey.set(key, item);
+            if (item.barcode) byBarcode.set(item.barcode, item);
             itemId = item.id;
           }
 

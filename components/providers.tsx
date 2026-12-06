@@ -13,6 +13,8 @@ import { SHOPPING_KEY } from "@/lib/shopping";
 import { supabase } from "@/lib/supabase";
 import { AppShell } from "./app-shell";
 import { AutoShoppingList } from "./auto-shopping-list";
+import { CaptureProvider } from "./capture";
+import { CommandBarProvider } from "./command-bar";
 import { ItemDialogProvider } from "./item-dialog";
 import { LoginScreen } from "./login-screen";
 import { Logo } from "./logo";
@@ -119,7 +121,11 @@ function SignedIn({ uid, children }: { uid: string; children: ReactNode }) {
     <ItemDialogProvider>
       <ReceiptQueueRunner uid={uid} />
       <AutoShoppingList />
-      <AppShell>{children}</AppShell>
+      <CaptureProvider>
+        <CommandBarProvider>
+          <AppShell>{children}</AppShell>
+        </CommandBarProvider>
+      </CaptureProvider>
     </ItemDialogProvider>
   );
 }

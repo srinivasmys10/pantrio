@@ -36,6 +36,7 @@ export type Item = {
   purchase_date: string | null;
   expiry_date: string | null;
   barcode: string | null;
+  image_url?: string | null; // product photo (from the barcode lookup)
   receipt_id: string | null;
   last_store: string | null; // where you last bought it (optional)
   last_price: number | null; // what you last paid per pack / per kg (optional)
@@ -74,6 +75,8 @@ export type ItemFields = Pick<
   | "level"
   | "confirmed_at"
   | "list_dismissed_at"
+  | "barcode"
+  | "image_url"
 >;
 
 export type NewItem = {
@@ -92,6 +95,8 @@ export type NewItem = {
   total_price?: number | null; // for the whole line; defaults to price x quantity
   tracking?: Tracking | null;
   level?: number | null; // staples
+  barcode?: string | null;
+  image_url?: string | null;
 };
 
 /** One row of purchase history: every receipt line or manual add with its store and price. */

@@ -40,6 +40,12 @@ export default function RecipesPage() {
   const [showEarlier, setShowEarlier] = useState(false);
   const busy = useRef(false);
 
+  // /recipes?open=<id> (from the Today screen)
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("open");
+    if (id) setOpenId(id);
+  }, []);
+
   const pantry = useMemo(() => pickIngredients(items, todayISO()), [items]);
   const kitchen = useMemo(() => kitchenIndex(items), [items]);
   const hasFood = pantry.fresh.length > 0 || pantry.staples.length > 0 || pantry.other.length >= 3;

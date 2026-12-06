@@ -11,6 +11,7 @@ import {
   DoorOpen,
   House,
   KeyRound,
+  LogOut,
   LoaderCircle,
   Pencil,
   RefreshCw,
@@ -39,6 +40,7 @@ import {
   type Member,
 } from "@/lib/household";
 import { readOps, syncNow, useOnline } from "@/lib/offline";
+import { useSignOut } from "@/components/sign-out";
 
 export default function HouseholdPage() {
   const { user } = useAuth();
@@ -47,6 +49,7 @@ export default function HouseholdPage() {
   const qc = useQueryClient();
   const router = useRouter();
   const resetAfterSwitch = useResetAfterSwitch();
+  const signOut = useSignOut();
   const [busy, setBusy] = useState<string | null>(null);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
@@ -320,6 +323,15 @@ export default function HouseholdPage() {
           </Button>
         </Card>
       )}
+      <Card className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-semibold">Signed in as</p>
+          <p className="truncate text-sm text-zinc-500">{user?.email}</p>
+        </div>
+        <Button variant="secondary" onClick={() => void signOut()}>
+          <LogOut className="size-4" /> Sign out
+        </Button>
+      </Card>
     </div>
   );
 }

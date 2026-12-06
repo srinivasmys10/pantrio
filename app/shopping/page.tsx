@@ -176,6 +176,19 @@ export default function ShoppingPage() {
         )}
       </div>
 
+      <Link
+        href="/store"
+        className="flex items-center gap-3 rounded-3xl bg-zinc-900 p-3.5 text-white transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+      >
+        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-white">
+          <ShoppingBasket className="size-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold">I&apos;m at the shop</span>
+          <span className="block truncate text-sm opacity-70">Bigger list sorted by aisle, screen stays on</span>
+        </span>
+      </Link>
+
       <form onSubmit={addTyped} className="flex gap-2">
         <Input
           list="pp-list-items"
