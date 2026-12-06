@@ -1,0 +1,254 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Minus, Plus, Trash2, X } from "lucide-react";
+import { toast } from "sonner";
+import { useInventory, useItems } from "@/lib/inventory";
+import { CATEGORIES, LOCATIONS, LOCATION_LABEL, type Item, type NewItem, type StorageLocation } from "@/lib/types";
+import { cn, emojiFor } from "@/lib/utils";
+import { LOCATION_UI } from "./location-ui";
+import { PriceHistory } from "./price-history";
+import { Button, Input, Label, MoneyInput, Select } from "./ui";
+
+type OpenItem = (item?: Item, preset?: Partial<NewItem>) => void;
+const ItemDialogContext = createContext<{ openItem: OpenItem }>({ openItem: () => {} });
+export const useItemDialog = () => useContext(ItemDialogContext);
+
+export function ItemDialogProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<{ open: boolean; item?: Item; preset?: Partial<NewItem> }>({ open: false });
+  const openItem = useCallback<OpenItem>((item, preset) => setState({ open: true, item, preset }), []);
+  const value = useMemo(() => ({ openItem }), [openItem]);
+
+  return (
+    <ItemDialogContext.Provider value={value}>
+      {children}
+      <AnimatePresence>
+        {state.open && (
+          <ItemDialog
+            key={state.item?.id ?? "new"}
+            item={state.item}
+            preset={state.preset}
+            onClose={() => setState({ open: false })}
+          />
+        )}
+      </AnimatePresence>
+    </ItemDialogContext.Provider>
+  );
+}
+
+const Optional = () => <span className="font-normal normal-case tracking-normal text-zinc-400">(optional)</span>;
+
+function ItemDialog({ item, preset, onClose }: { item?: Item; preset?: Partial<NewItem>; onClose: () => void }) {
+  const inv = useInventory();
+  const { data: items = [] } = useItems();
+  const stores = useMemo(
+    () => [...new Set(items.map((i) => i.last_store).filter((s): s is string => !!s))].sort(),
+    [items],
+  );
+
+  const [form, setForm] = useState({
+    name: item?.name ?? preset?.name ?? "",
+    quantity: String(item?.quantity ?? preset?.quantity ?? 1),
+    unit: item?.unit ?? preset?.unit ?? "",
+    category: item?.category ?? preset?.category ?? "Other",
+    location: (item?.location ?? preset?.location ?? "pantry") as StorageLocation,
+    expiry_date: item?.expiry_date ?? preset?.expiry_date ?? "",
+    low_threshold: String(item?.low_threshold ?? 0),
+    store: item?.last_store ?? preset?.store ?? "",
+    price: (item?.last_price ?? preset?.price ?? null) as number | null,
+  });
+  const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }));
+  const qty = Number(form.quantity) || 0;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [onClose]);
+
+  function save(e: FormEvent) {
+    e.preventDefault();
+    const base = {
+      name: form.name.trim(),
+      quantity: Math.max(0, qty),
+      unit: form.unit.trim() || null,
+      category: form.category,
+      location: form.location,
+      expiry_date: form.expiry_date || null,
+      low_threshold: Math.max(0, Number(form.low_threshold) || 0),
+    };
+    if (!base.name) return void toast.error("Give the item a name");
+
+    // Saved instantly on this device; synced in the background (works offline too).
+    if (item) {
+      inv.update(item, { ...base, last_store: form.store.trim() || null, last_price: form.price });
+    } else {
+      const r = inv.add([{ ...base, store: form.store, price: form.price }]);
+      toast.success(r.merged ? `Topped up your ${base.name}` : `${base.name} added`);
+    }
+    onClose();
+  }
+
+  function remove() {
+    if (!item) return;
+    inv.remove(item.id);
+    toast(`${item.name} removed`);
+    onClose();
+  }
+
+  return (
+    <motion.div
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+    >
+      <div className="absolute inset-0 bg-zinc-950/40 backdrop-blur-sm" onClick={onClose} />
+      <motion.form
+        onSubmit={save}
+        initial={{ y: 48, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: 48, opacity: 0 }}
+        transition={{ type: "spring", damping: 30, stiffness: 340 }}
+        className="relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-lg sm:rounded-3xl sm:p-6 dark:bg-zinc-900"
+      >
+        <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-zinc-200 sm:hidden dark:bg-zinc-700" />
+
+        <div className="flex items-center gap-3">
+          <span className="grid size-12 place-items-center rounded-2xl bg-zinc-100 text-2xl dark:bg-zinc-800">
+            {emojiFor(form.name, form.category)}
+          </span>
+          <h2 className="flex-1 text-lg font-semibold">{item ? "Edit item" : "Add item"}</h2>
+          <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}>
+            <X className="size-5" />
+          </Button>
+        </div>
+
+        <div className="mt-5 space-y-4">
+          <div>
+            <Label htmlFor="name">Name</Label>
+            <Input
+              id="name"
+              autoFocus={!item}
+              placeholder="e.g. Greek Yoghurt"
+              value={form.name}
+              onChange={(e) => set("name", e.target.value)}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label htmlFor="qty">Quantity</Label>
+              <div className="flex h-11 items-center rounded-xl border border-zinc-200 dark:border-zinc-800">
+                <button type="button" aria-label="Decrease" className="grid h-full w-11 place-items-center text-zinc-500" onClick={() => set("quantity", String(Math.max(0, qty - 1)))}>
+                  <Minus className="size-4" />
+                </button>
+                <input
+                  id="qty"
+                  inputMode="decimal"
+                  value={form.quantity}
+                  onChange={(e) => set("quantity", e.target.value.replace(/[^0-9.]/g, ""))}
+                  className="w-full min-w-0 bg-transparent text-center text-base font-semibold tabular-nums outline-none"
+                />
+                <button type="button" aria-label="Increase" className="grid h-full w-11 place-items-center text-zinc-500" onClick={() => set("quantity", String(qty + 1))}>
+                  <Plus className="size-4" />
+                </button>
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="unit">Size / unit</Label>
+              <Input id="unit" placeholder="2 L, 500 g, kg" value={form.unit} onChange={(e) => set("unit", e.target.value)} />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label htmlFor="store">
+                {item ? "Last bought at" : "Bought at"} <Optional />
+              </Label>
+              <Input id="store" list="pp-stores" placeholder="e.g. Woolworths" value={form.store} onChange={(e) => set("store", e.target.value)} />
+              <datalist id="pp-stores">
+                {stores.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+            </div>
+            <div>
+              <Label htmlFor="price">
+                {item ? "Last price" : "Price"} each <Optional />
+              </Label>
+              <MoneyInput id="price" value={form.price} onChange={(v) => set("price", v)} />
+            </div>
+          </div>
+
+          <div>
+            <Label>Stored in</Label>
+            <div className="grid grid-cols-4 gap-2">
+              {LOCATIONS.map((loc) => {
+                const { icon: Icon } = LOCATION_UI[loc];
+                const active = form.location === loc;
+                return (
+                  <button
+                    key={loc}
+                    type="button"
+                    onClick={() => set("location", loc)}
+                    className={cn(
+                      "flex flex-col items-center gap-1 rounded-xl border py-2.5 text-xs font-medium transition",
+                      active
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+                        : "border-zinc-200 text-zinc-600 hover:border-zinc-300 dark:border-zinc-800 dark:text-zinc-400",
+                    )}
+                  >
+                    <Icon className="size-5" />
+                    {LOCATION_LABEL[loc]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label htmlFor="category">Category</Label>
+              <Select id="category" value={form.category} onChange={(e) => set("category", e.target.value)}>
+                {CATEGORIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="expiry">Use by</Label>
+              <Input id="expiry" type="date" value={form.expiry_date} onChange={(e) => set("expiry_date", e.target.value)} />
+            </div>
+          </div>
+
+          <div>
+            <Label htmlFor="low">Remind me when I have this many or fewer</Label>
+            <Input id="low" inputMode="decimal" value={form.low_threshold} onChange={(e) => set("low_threshold", e.target.value.replace(/[^0-9.]/g, ""))} />
+          </div>
+        </div>
+
+        {item && <PriceHistory item={item} />}
+
+        <div className="mt-6 flex items-center gap-2">
+          {item && (
+            <Button variant="danger" onClick={remove}>
+              <Trash2 className="size-4" /> Delete
+            </Button>
+          )}
+          <div className="flex-1" />
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit">{item ? "Save" : "Add item"}</Button>
+        </div>
+      </motion.form>
+    </motion.div>
+  );
+}

@@ -1,0 +1,326 @@
+"use client";
+
+/**
+ * Offline-first sync engine.
+ *
+ * Every change (add, edit, +/-, delete) is:
+ *   1. applied to the screen immediately,
+ *   2. written to a durable "outbox" on this device (survives closing the app),
+ *   3. sent to Supabase in order whenever there is a connection.
+ *
+ * Quantity changes are sent as deltas ("+1", "-2"), not absolute numbers, so if your phone
+ * (offline in the store) and your laptop both change the same item, both changes count.
+ * Every operation has its own id, so retrying after a dropped connection never applies it twice.
+ */
+
+import { useSyncExternalStore } from "react";
+import { supabase } from "./supabase";
+import type { Item, ItemFields, Purchase } from "./types";
+
+/* ---------------------------------------------------------------- online status */
+
+function subscribeOnline(cb: () => void) {
+  window.addEventListener("online", cb);
+  window.addEventListener("offline", cb);
+  return () => {
+    window.removeEventListener("online", cb);
+    window.removeEventListener("offline", cb);
+  };
+}
+
+export const useOnline = () =>
+  useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
+
+/* ---------------------------------------------------------------- operations */
+
+export type ItemPatch = Partial<ItemFields>;
+
+export type Op = { id: string; attempted?: boolean } & (
+  | { kind: "insert"; row: Item }
+  | { kind: "update"; itemId: string; patch: ItemPatch }
+  | { kind: "delta"; itemId: string; delta: number }
+  | { kind: "delete"; itemId: string }
+  | { kind: "purchase"; itemId: string; row: Purchase } // purchase history entry
+);
+
+export const round2 = (n: number) => Math.round(n * 100) / 100;
+
+export function uuid(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  // Fallback for non-HTTPS origins (e.g. testing on a phone over plain http)
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/** Replays pending operations on top of a list of items (used for the screen and after every refetch). */
+export function applyOps(items: Item[], ops: Op[]): Item[] {
+  if (!ops.length) return items;
+  let out = items;
+  for (const op of ops) {
+    switch (op.kind) {
+      case "insert":
+        if (!out.some((i) => i.id === op.row.id)) out = [...out, op.row];
+        break;
+      case "update":
+        out = out.map((i) => (i.id === op.itemId ? { ...i, ...op.patch } : i));
+        break;
+      case "delta":
+        out = out.map((i) =>
+          i.id === op.itemId ? { ...i, quantity: Math.max(0, round2(Number(i.quantity) + op.delta)) } : i,
+        );
+        break;
+      case "delete":
+        out = out.filter((i) => i.id !== op.itemId);
+        break;
+      case "purchase":
+        break; // history only, doesn't change the item list
+    }
+  }
+  return [...out].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/* ---------------------------------------------------------------- durable storage */
+
+const outboxKey = (uid: string) => `pantrypal:outbox:${uid}`;
+const baseKey = (uid: string) => `pantrypal:items:${uid}`; // last list confirmed by the server
+
+const memory = new Map<string, Op[]>();
+const outboxListeners = new Set<() => void>();
+const emitOutbox = () => outboxListeners.forEach((l) => l());
+
+export function readOps(uid: string): Op[] {
+  let ops = memory.get(uid);
+  if (!ops) {
+    try {
+      ops = JSON.parse(localStorage.getItem(outboxKey(uid)) ?? "[]") as Op[];
+    } catch {
+      ops = [];
+    }
+    memory.set(uid, ops);
+  }
+  return ops;
+}
+
+function writeOps(uid: string, ops: Op[]) {
+  memory.set(uid, ops);
+  try {
+    localStorage.setItem(outboxKey(uid), JSON.stringify(ops));
+  } catch {
+    /* storage full or blocked: changes still live in memory until synced */
+  }
+  emitOutbox();
+}
+
+export function enqueue(uid: string, op: Op) {
+  const ops = readOps(uid);
+  const last = ops[ops.length - 1];
+
+  // Rapid +/- taps on the same item collapse into one request.
+  if (op.kind === "delta" && last?.kind === "delta" && last.itemId === op.itemId && !last.attempted) {
+    writeOps(uid, [...ops.slice(0, -1), { ...last, delta: round2(last.delta + op.delta) }]);
+    return;
+  }
+
+  // Deleting something that never reached the server: just forget it.
+  if (op.kind === "delete" && ops.some((o) => o.kind === "insert" && o.row.id === op.itemId && !o.attempted)) {
+    writeOps(uid, ops.filter((o) => (o.kind === "insert" ? o.row.id : o.itemId) !== op.itemId));
+    return;
+  }
+
+  writeOps(uid, [...ops, op]);
+}
+
+function removeOp(uid: string, id: string) {
+  writeOps(uid, readOps(uid).filter((o) => o.id !== id));
+}
+
+function markAttempted(uid: string, id: string) {
+  writeOps(uid, readOps(uid).map((o) => (o.id === id ? { ...o, attempted: true } : o)));
+}
+
+export function readBase(uid: string): Item[] | undefined {
+  try {
+    const raw = localStorage.getItem(baseKey(uid));
+    return raw ? (JSON.parse(raw) as Item[]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function writeBase(uid: string, items: Item[]) {
+  try {
+    localStorage.setItem(baseKey(uid), JSON.stringify(items));
+  } catch {}
+}
+
+export function clearLocal(uid: string) {
+  try {
+    localStorage.removeItem(outboxKey(uid));
+    localStorage.removeItem(baseKey(uid));
+  } catch {}
+  memory.delete(uid);
+  emitOutbox();
+}
+
+// Keep several open tabs in step.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key?.startsWith("pantrypal:outbox:")) {
+      memory.delete(e.key.slice("pantrypal:outbox:".length));
+      emitOutbox();
+    }
+  });
+}
+
+function subscribeOutbox(cb: () => void) {
+  outboxListeners.add(cb);
+  return () => void outboxListeners.delete(cb);
+}
+
+const NO_OPS: Op[] = [];
+
+/** All changes still waiting to sync (stable reference until something changes). */
+export const useOutbox = (uid?: string) =>
+  useSyncExternalStore(subscribeOutbox, () => (uid ? readOps(uid) : NO_OPS), () => NO_OPS);
+
+export const usePendingCount = (uid?: string) =>
+  useSyncExternalStore(subscribeOutbox, () => (uid ? readOps(uid).length : 0), () => 0);
+
+/* ---------------------------------------------------------------- sync state */
+
+type SyncState = { syncing: boolean };
+let state: SyncState = { syncing: false };
+const stateListeners = new Set<() => void>();
+
+function setState(next: SyncState) {
+  state = next;
+  stateListeners.forEach((l) => l());
+}
+
+function subscribeState(cb: () => void) {
+  stateListeners.add(cb);
+  return () => void stateListeners.delete(cb);
+}
+
+export const useSyncState = () => useSyncExternalStore(subscribeState, () => state, () => state);
+
+/* ---------------------------------------------------------------- sending */
+
+type SendResult = { status: "ok" | "retry" | "failed"; message?: string };
+type Res = { error: { message: string; code?: string } | null; status: number };
+
+function request(op: Op): PromiseLike<Res> {
+  switch (op.kind) {
+    case "insert": {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { created_at, updated_at, ...row } = op.row;
+      return supabase.from("items").insert(row);
+    }
+    case "update":
+      return supabase.from("items").update(op.patch).eq("id", op.itemId);
+    case "delta":
+      return supabase.rpc("apply_quantity_delta", { p_op_id: op.id, p_item_id: op.itemId, p_delta: op.delta });
+    case "delete":
+      return supabase.from("items").delete().eq("id", op.itemId);
+    case "purchase": {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { created_at, ...row } = op.row;
+      return supabase.from("purchases").insert(row);
+    }
+    default:
+      throw new Error("Unknown operation");
+  }
+}
+
+async function send(op: Op): Promise<SendResult> {
+  let res: Res;
+  try {
+    res = await request(op);
+  } catch {
+    return { status: "retry" };
+  }
+  if (!res.error) return { status: "ok" };
+  if (res.error.code === "23505") return { status: "ok" }; // insert already landed on an earlier attempt
+  const s = res.status;
+  if (!navigator.onLine || s === 0 || s === 401 || s === 408 || s === 429 || s >= 500) return { status: "retry" };
+  return { status: "failed", message: res.error.message };
+}
+
+/* ---------------------------------------------------------------- engine */
+
+export type SyncHandlers = {
+  onSynced: () => void;
+  onFailed: (message?: string) => void;
+};
+
+const BASE_DELAY = 2_000;
+let current: { uid: string; handlers: SyncHandlers } | null = null;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let retryDelay = BASE_DELAY;
+
+async function flush() {
+  const ctx = current;
+  if (!ctx || state.syncing || !navigator.onLine || !readOps(ctx.uid).length) return;
+
+  clearTimeout(retryTimer);
+  setState({ syncing: true });
+  let needsRetry = false;
+  let changed = false;
+
+  try {
+    for (let op = readOps(ctx.uid)[0]; op && current === ctx; op = readOps(ctx.uid)[0]) {
+      markAttempted(ctx.uid, op.id);
+      const result = await send(op);
+      if (result.status === "retry") {
+        needsRetry = true;
+        break;
+      }
+      if (result.status === "failed") ctx.handlers.onFailed(result.message);
+      removeOp(ctx.uid, op.id);
+      changed = true;
+    }
+  } finally {
+    setState({ syncing: false });
+  }
+
+  if (changed) ctx.handlers.onSynced(); // refetch server truth
+  if (needsRetry) {
+    retryTimer = setTimeout(requestSync, retryDelay);
+    retryDelay = Math.min(retryDelay * 2, 60_000);
+  } else {
+    retryDelay = BASE_DELAY;
+    if (current === ctx && readOps(ctx.uid).length) void flush(); // changes made while we were sending
+  }
+}
+
+export function requestSync() {
+  void flush();
+}
+
+/** Starts background syncing for a signed-in user. Returns a cleanup function. */
+export function startSync(uid: string, handlers: SyncHandlers) {
+  current = { uid, handlers };
+
+  const onOnline = () => {
+    retryDelay = BASE_DELAY;
+    // Refresh the login token first if it expired while offline, then send.
+    void supabase.auth.getSession().finally(requestSync);
+  };
+  const onVisible = () => {
+    if (document.visibilityState === "visible") requestSync();
+  };
+
+  window.addEventListener("online", onOnline);
+  document.addEventListener("visibilitychange", onVisible);
+  requestSync();
+
+  return () => {
+    window.removeEventListener("online", onOnline);
+    document.removeEventListener("visibilitychange", onVisible);
+    clearTimeout(retryTimer);
+    if (current?.uid === uid) current = null;
+  };
+}
