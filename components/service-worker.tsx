@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 
 function promptReload() {
-  toast("PantryPal has been updated", {
+  toast("Pantrio has been updated", {
     id: "pp-update",
     description: "Reload to get the latest version.",
     duration: Infinity,

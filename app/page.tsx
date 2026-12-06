@@ -2,18 +2,21 @@
 
 import Link from "next/link";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Boxes, Check, CircleAlert, CircleCheck, Clock, Plus, ScanLine, Search, ShoppingCart, X, type LucideIcon } from "lucide-react";
+import { Boxes, Check, CircleAlert, CircleCheck, CircleHelp, Clock, Plus, ScanLine, Search, ShoppingCart, X, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { ItemCard } from "@/components/item-card";
 import { useItemDialog } from "@/components/item-dialog";
+import { CheckInBanner } from "@/components/check-in-banner";
 import { ReadyReceiptsBanner } from "@/components/receipt-queue-list";
+import { RecipeTeaser } from "@/components/recipes";
 import { LOCATION_UI } from "@/components/location-ui";
 import { Button } from "@/components/ui";
 import { useHousehold } from "@/lib/household";
-import { useItems } from "@/lib/inventory";
+import { useInventory, useItems } from "@/lib/inventory";
 import { isOnList, useShoppingActions, useShoppingList } from "@/lib/shopping";
+import { isInStock, levelLabel, stockOf, type Stock } from "@/lib/stock";
 import { LOCATIONS, LOCATION_LABEL, type Item, type StorageLocation } from "@/lib/types";
-import { cn, formatMoney, formatQty, isExpiringSoon, matchesQuery, stockStatus, titleCase } from "@/lib/utils";
+import { cn, formatMoney, formatQty, isExpiringSoon, matchesQuery, titleCase } from "@/lib/utils";
 
 type Filter = "all" | StorageLocation | "low" | "expiring";
 
@@ -23,18 +26,19 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "freezer", label: "Freezer" },
   { id: "pantry", label: "Pantry" },
   { id: "other", label: "Other" },
-  { id: "low", label: "Low & out" },
+  { id: "low", label: "Low & finished" },
   { id: "expiring", label: "Expiring soon" },
 ];
 
 function passes(i: Item, f: Filter) {
   if (f === "all") return true;
-  if (f === "low") return stockStatus(i) !== "ok";
+  if (f === "low") return stockOf(i).status !== "ok";
   if (f === "expiring") return isExpiringSoon(i);
   return i.location === f;
 }
 
-const outLast = (a: Item, b: Item) => (Number(a.quantity) <= 0 ? 1 : 0) - (Number(b.quantity) <= 0 ? 1 : 0);
+const RANK = { ok: 0, low: 0, probably: 1, out: 2 } as const;
+const outLast = (a: Item, b: Item) => RANK[stockOf(a).status] - RANK[stockOf(b).status];
 
 export default function InventoryPage() {
   const { data, isPending } = useItems();
@@ -61,7 +65,7 @@ export default function InventoryPage() {
 
   const counts = useMemo(() => {
     const c = Object.fromEntries(FILTERS.map((f) => [f.id, items.filter((i) => passes(i, f.id)).length])) as Record<Filter, number>;
-    return { ...c, inStock: items.filter((i) => Number(i.quantity) > 0).length };
+    return { ...c, inStock: items.filter((i) => isInStock(stockOf(i))).length };
   }, [items]);
 
   const filtered = useMemo(
@@ -95,10 +99,12 @@ export default function InventoryPage() {
       </div>
 
       <ReadyReceiptsBanner className="mt-5" />
+      <CheckInBanner items={items} className="mt-3" />
+      <RecipeTeaser items={items} className="mt-3" />
 
       <div className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
         <Stat icon={Boxes} label="In stock" value={counts.inStock} tint="bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400" active={filter === "all"} onClick={() => setFilter("all")} />
-        <Stat icon={ShoppingCart} label="Low & out" value={counts.low} tint="bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400" active={filter === "low"} onClick={() => setFilter("low")} />
+        <Stat icon={ShoppingCart} label="Low & finished" value={counts.low} tint="bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400" active={filter === "low"} onClick={() => setFilter("low")} />
         <Stat icon={Clock} label="Expiring" value={counts.expiring} tint="bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400" active={filter === "expiring"} onClick={() => setFilter("expiring")} />
       </div>
 
@@ -191,10 +197,16 @@ function Grid({ items, showLocation }: { items: Item[]; showLocation?: boolean }
 const lastPaid = (i: Item) =>
   i.last_price != null ? ` Last paid ${formatMoney(i.last_price)}${i.last_store ? ` at ${i.last_store}` : ""}.` : "";
 
+const haveText = (i: Item, st: Stock) =>
+  st.tracking === "staple" ? `${i.name}: ${st.estimated ? "about " : ""}${levelLabel(st.level ?? 0).toLowerCase()}` : `${formatQty(i.quantity)} × ${i.name}`;
+
 /** The in-store question, answered in one glance. */
 function Answer({ query, items, onAdd }: { query: string; items: Item[]; onAdd: (name: string) => void }) {
-  const matches = items.filter((i) => matchesQuery(i.name, query));
-  const inStock = matches.filter((i) => Number(i.quantity) > 0);
+  const inv = useInventory();
+  const shopping = useShoppingActions();
+  const matches = items.filter((i) => matchesQuery(i.name, query)).map((i) => ({ item: i, stock: stockOf(i) }));
+  const inStock = matches.filter((m) => isInStock(m.stock));
+  const probably = matches.filter((m) => m.stock.status === "probably");
 
   if (inStock.length) {
     return (
@@ -203,9 +215,40 @@ function Answer({ query, items, onAdd }: { query: string; items: Item[]; onAdd: 
           <CircleCheck className="size-5" /> Yes, you have it
         </p>
         <p className="mt-1 text-sm text-emerald-900/80 dark:text-emerald-200/80">
-          {inStock.slice(0, 4).map((i) => `${formatQty(i.quantity)} × ${i.name} (${LOCATION_LABEL[i.location]})`).join(" · ")}
+          {inStock.slice(0, 4).map(({ item, stock }) => `${haveText(item, stock)} (${LOCATION_LABEL[item.location]})`).join(" · ")}
           {inStock.length > 4 && ` +${inStock.length - 4} more`}
         </p>
+      </div>
+    );
+  }
+
+  // Not certain either way: say so, and make answering one tap.
+  if (probably.length) {
+    const { item, stock } = probably[0];
+    return (
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-500/20 dark:bg-amber-500/10">
+        <div className="min-w-0">
+          <p className="flex items-center gap-2 font-semibold text-amber-900 dark:text-amber-200">
+            <CircleHelp className="size-5" /> Probably not
+          </p>
+          <p className="mt-1 text-sm text-amber-900/80 dark:text-amber-200/80">
+            {item.name}: {stock.reason?.toLowerCase()}.{lastPaid(item)}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <AddToListButton name={item.name} item={item} />
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              inv.confirmHave(item);
+              shopping.removeAutoFor(item.id);
+              toast.success(`Got it, you still have ${item.name}`);
+            }}
+          >
+            <Check className="size-4" /> Still have it
+          </Button>
+        </div>
       </div>
     );
   }
@@ -218,11 +261,11 @@ function Answer({ query, items, onAdd }: { query: string; items: Item[]; onAdd: 
           <CircleAlert className="size-5" /> {ranOut ? "You've run out" : "Not at home"}
         </p>
         <p className="mt-1 text-sm text-rose-900/80 dark:text-rose-200/80">
-          {ranOut ? `${matches[0].name} is at 0. Worth buying.${lastPaid(matches[0])}` : `No “${query.trim()}” in your inventory.`}
+          {ranOut ? `${matches[0].item.name} is finished. Worth buying.${lastPaid(matches[0].item)}` : `No “${query.trim()}” in your inventory.`}
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <AddToListButton name={ranOut ? matches[0].name : titleCase(query.trim())} item={ranOut ? matches[0] : null} />
+        <AddToListButton name={ranOut ? matches[0].item.name : titleCase(query.trim())} item={ranOut ? matches[0].item : null} />
         {!ranOut && (
           <Button size="sm" variant="secondary" onClick={() => onAdd(titleCase(query.trim()))}>
             <Plus className="size-4" /> Add to kitchen

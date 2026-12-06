@@ -8,7 +8,7 @@ import { useOutbox } from "./offline";
 import { supabase } from "./supabase";
 import type { Purchase } from "./types";
 
-const cacheKey = (uid: string, itemId: string) => `pantrypal:purchases:${uid}:${itemId}`;
+const cacheKey = (uid: string, itemId: string) => `pantrio:purchases:${uid}:${itemId}`;
 const EMPTY: Purchase[] = [];
 
 function readCache(uid: string, itemId: string): Purchase[] | undefined {

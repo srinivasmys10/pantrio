@@ -2,14 +2,16 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Minus, Plus, ShoppingCart, Trash2, X } from "lucide-react";
+import { Check, Minus, Plus, Repeat, ShoppingCart, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useInventory, useItems } from "@/lib/inventory";
 import { usePurchases } from "@/lib/purchases";
+import { TRACKING_INFO, defaultTracking, purchasesSeen, spanText, stockOf } from "@/lib/stock";
 import { isOnList, useShoppingActions, useShoppingList } from "@/lib/shopping";
-import { CATEGORIES, LOCATIONS, LOCATION_LABEL, type Item, type NewItem, type StorageLocation } from "@/lib/types";
+import { CATEGORIES, LOCATIONS, LOCATION_LABEL, type Item, type NewItem, type StorageLocation, type Tracking } from "@/lib/types";
 import { cn, emojiFor } from "@/lib/utils";
 import { LOCATION_UI } from "./location-ui";
+import { LevelButtons } from "./level-control";
 import { PriceHistory } from "./price-history";
 import { Button, Input, Label, MoneyInput, Select } from "./ui";
 
@@ -77,9 +79,15 @@ function ItemDialog({
     low_threshold: String(item?.low_threshold ?? 0),
     store: item?.last_store ?? preset?.store ?? "",
     price: (item?.last_price ?? preset?.price ?? null) as number | null,
+    tracking: (item?.tracking ?? preset?.tracking ?? null) as Tracking | null, // null = automatic
+    level: (item ? (stockOf(item).level ?? 1) : (preset?.level ?? 1)) as number,
   });
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }));
   const qty = Number(form.quantity) || 0;
+  const autoTracking = defaultTracking(form.category, form.unit.trim() || null);
+  const tracking = form.tracking ?? autoTracking;
+  const isStaple = tracking === "staple";
+  const initialLevel = item ? stockOf(item).level : null;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -107,9 +115,19 @@ function ItemDialog({
 
     // Saved instantly on this device; synced in the background (works offline too).
     if (item) {
-      inv.update(item, { ...base, last_store: form.store.trim() || null, last_price: form.price });
+      inv.update(item, { ...base, tracking: form.tracking, last_store: form.store.trim() || null, last_price: form.price });
+      if (isStaple && (form.level !== initialLevel || item.level == null)) inv.setLevel({ ...item, ...base }, form.level);
     } else {
-      const r = inv.add([{ ...base, store: form.store, price: form.price }]);
+      const r = inv.add([
+        {
+          ...base,
+          quantity: isStaple && form.level <= 0 ? 0 : base.quantity,
+          store: form.store,
+          price: form.price,
+          tracking: form.tracking,
+          level: isStaple ? form.level : null,
+        },
+      ]);
       toast.success(r.merged ? `Topped up your ${base.name}` : `${base.name} added`);
     }
     onClose();
@@ -205,30 +223,43 @@ function ItemDialog({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label htmlFor="qty">Quantity</Label>
-              <div className="flex h-11 items-center rounded-xl border border-zinc-200 dark:border-zinc-800">
-                <button type="button" aria-label="Decrease" className="grid h-full w-11 place-items-center text-zinc-500" onClick={() => set("quantity", String(Math.max(0, qty - 1)))}>
-                  <Minus className="size-4" />
-                </button>
-                <input
-                  id="qty"
-                  inputMode="decimal"
-                  value={form.quantity}
-                  onChange={(e) => set("quantity", e.target.value.replace(/[^0-9.]/g, ""))}
-                  className="w-full min-w-0 bg-transparent text-center text-base font-semibold tabular-nums outline-none"
-                />
-                <button type="button" aria-label="Increase" className="grid h-full w-11 place-items-center text-zinc-500" onClick={() => set("quantity", String(qty + 1))}>
-                  <Plus className="size-4" />
-                </button>
+          {isStaple ? (
+            <>
+              <div>
+                <Label htmlFor="unit">Size / unit</Label>
+                <Input id="unit" placeholder="5 kg, 2 L" value={form.unit} onChange={(e) => set("unit", e.target.value)} />
+              </div>
+              <div>
+                <Label>How much is left?</Label>
+                <LevelButtons value={form.level} onChange={(v) => set("level", v)} />
+              </div>
+            </>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="qty">Quantity</Label>
+                <div className="flex h-11 items-center rounded-xl border border-zinc-200 dark:border-zinc-800">
+                  <button type="button" aria-label="Decrease" className="grid h-full w-11 place-items-center text-zinc-500" onClick={() => set("quantity", String(Math.max(0, qty - 1)))}>
+                    <Minus className="size-4" />
+                  </button>
+                  <input
+                    id="qty"
+                    inputMode="decimal"
+                    value={form.quantity}
+                    onChange={(e) => set("quantity", e.target.value.replace(/[^0-9.]/g, ""))}
+                    className="w-full min-w-0 bg-transparent text-center text-base font-semibold tabular-nums outline-none"
+                  />
+                  <button type="button" aria-label="Increase" className="grid h-full w-11 place-items-center text-zinc-500" onClick={() => set("quantity", String(qty + 1))}>
+                    <Plus className="size-4" />
+                  </button>
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="unit">Size / unit</Label>
+                <Input id="unit" placeholder="2 L, 500 g, kg" value={form.unit} onChange={(e) => set("unit", e.target.value)} />
               </div>
             </div>
-            <div>
-              <Label htmlFor="unit">Size / unit</Label>
-              <Input id="unit" placeholder="2 L, 500 g, kg" value={form.unit} onChange={(e) => set("unit", e.target.value)} />
-            </div>
-          </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -292,9 +323,40 @@ function ItemDialog({
           </div>
 
           <div>
-            <Label htmlFor="low">Remind me when I have this many or fewer</Label>
-            <Input id="low" inputMode="decimal" value={form.low_threshold} onChange={(e) => set("low_threshold", e.target.value.replace(/[^0-9.]/g, ""))} />
+            <Label>When you buy it again</Label>
+            <div className="grid grid-cols-3 gap-2">
+              {(Object.keys(TRACKING_INFO) as Tracking[]).map((t) => {
+                const info = TRACKING_INFO[t];
+                const active = tracking === t;
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => set("tracking", t === autoTracking ? null : t)}
+                    className={cn(
+                      "rounded-xl border px-2 py-2.5 text-left transition",
+                      active
+                        ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-500/10"
+                        : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-800",
+                    )}
+                  >
+                    <span className="block text-sm font-medium">
+                      {info.emoji} {info.label}
+                    </span>
+                    <span className="mt-0.5 block text-[11px] leading-tight text-zinc-500">{info.hint}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {item && <UsageNote item={item} />}
           </div>
+
+          {!isStaple && (
+            <div>
+              <Label htmlFor="low">Remind me when I have this many or fewer</Label>
+              <Input id="low" inputMode="decimal" value={form.low_threshold} onChange={(e) => set("low_threshold", e.target.value.replace(/[^0-9.]/g, ""))} />
+            </div>
+          )}
         </div>
 
         <div className="mt-6 flex items-center gap-2">
@@ -313,5 +375,19 @@ function ItemDialog({
         )}
       </motion.form>
     </motion.div>
+  );
+}
+
+/** What Pantrio has learned about how fast this item gets used. */
+function UsageNote({ item }: { item: Item }) {
+  const usage = item.usage_days != null ? Number(item.usage_days) : null;
+  const seen = purchasesSeen(item);
+  return (
+    <p className="mt-2 flex items-start gap-1.5 text-xs text-zinc-500">
+      <Repeat className="mt-0.5 size-3.5 shrink-0" />
+      {usage
+        ? `You usually buy this every ~${spanText(usage)}, so Pantrio will mark it "probably finished" around then.`
+        : `Pantrio learns how fast you use this after 3 purchases on different days (${Math.min(seen, 2)} so far). Until then nothing is predicted.`}
+    </p>
   );
 }

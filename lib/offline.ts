@@ -40,11 +40,13 @@ export type Op = { id: string; attempted?: boolean } & (
   | { kind: "insert"; row: Item }
   | { kind: "update"; itemId: string; patch: ItemPatch }
   | { kind: "delta"; itemId: string; delta: number }
+  | { kind: "set_qty"; itemId: string; quantity: number } // "the old one's finished": replace the count
   | { kind: "delete"; itemId: string }
   | { kind: "purchase"; itemId: string; row: Purchase } // purchase history entry
   | { kind: "list_insert"; row: ListEntry } // shopping list
   | { kind: "list_update"; entryId: string; patch: ListPatch }
   | { kind: "list_delete"; entryId: string }
+  | { kind: "recipe_cooked"; recipeId: string; delta: number; saved: boolean | null } // "I cooked this" (or its undo)
 );
 
 /** The item or shopping-list entry an operation is about. */
@@ -56,6 +58,8 @@ function targetId(o: Op): string {
     case "list_update":
     case "list_delete":
       return o.entryId;
+    case "recipe_cooked":
+      return o.recipeId;
     default:
       return o.itemId;
   }
@@ -90,11 +94,15 @@ export function applyOps(items: Item[], ops: Op[]): Item[] {
           i.id === op.itemId ? { ...i, quantity: Math.max(0, round2(Number(i.quantity) + op.delta)) } : i,
         );
         break;
+      case "set_qty":
+        out = out.map((i) => (i.id === op.itemId ? { ...i, quantity: Math.max(0, round2(op.quantity)) } : i));
+        break;
       case "delete":
         out = out.filter((i) => i.id !== op.itemId);
         break;
       case "purchase":
-        break; // history only, doesn't change the item list
+      case "recipe_cooked":
+        break; // doesn't change the item list
     }
   }
   return [...out].sort((a, b) => a.name.localeCompare(b.name));
@@ -102,8 +110,8 @@ export function applyOps(items: Item[], ops: Op[]): Item[] {
 
 /* ---------------------------------------------------------------- durable storage */
 
-const outboxKey = (uid: string) => `pantrypal:outbox:${uid}`;
-const baseKey = (uid: string) => `pantrypal:items:${uid}`; // last list confirmed by the server
+const outboxKey = (uid: string) => `pantrio:outbox:${uid}`;
+const baseKey = (uid: string) => `pantrio:items:${uid}`; // last list confirmed by the server
 
 const memory = new Map<string, Op[]>();
 const outboxListeners = new Set<() => void>();
@@ -139,6 +147,24 @@ export function enqueue(uid: string, op: Op) {
   // Rapid +/- taps on the same item collapse into one request.
   if (op.kind === "delta" && last?.kind === "delta" && last.itemId === op.itemId && !last.attempted) {
     writeOps(uid, [...ops.slice(0, -1), { ...last, delta: round2(last.delta + op.delta) }]);
+    return;
+  }
+
+  // "I cooked this" then Undo before it was sent: nothing to send.
+  if (
+    op.kind === "recipe_cooked" &&
+    last?.kind === "recipe_cooked" &&
+    last.recipeId === op.recipeId &&
+    !last.attempted &&
+    last.delta + op.delta === 0
+  ) {
+    writeOps(uid, ops.slice(0, -1));
+    return;
+  }
+
+  // A newer "set quantity" for the same item replaces an unsent one.
+  if (op.kind === "set_qty" && last?.kind === "set_qty" && last.itemId === op.itemId && !last.attempted) {
+    writeOps(uid, [...ops.slice(0, -1), op]);
     return;
   }
 
@@ -184,7 +210,7 @@ export function writeBase(uid: string, items: Item[]) {
 export function clearLocal(uid: string) {
   try {
     Object.keys(localStorage)
-      .filter((k) => k.startsWith("pantrypal:") && k.includes(uid))
+      .filter((k) => k.startsWith("pantrio:") && k.includes(uid))
       .forEach((k) => localStorage.removeItem(k));
   } catch {}
   memory.delete(uid);
@@ -201,8 +227,8 @@ export function forgetCachedItems(uid: string) {
 // Keep several open tabs in step.
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
-    if (e.key?.startsWith("pantrypal:outbox:")) {
-      memory.delete(e.key.slice("pantrypal:outbox:".length));
+    if (e.key?.startsWith("pantrio:outbox:")) {
+      memory.delete(e.key.slice("pantrio:outbox:".length));
       emitOutbox();
     }
   });
@@ -256,6 +282,8 @@ function request(op: Op): PromiseLike<Res> {
       return supabase.from("items").update(op.patch).eq("id", op.itemId);
     case "delta":
       return supabase.rpc("apply_quantity_delta", { p_op_id: op.id, p_item_id: op.itemId, p_delta: op.delta });
+    case "set_qty":
+      return supabase.from("items").update({ quantity: Math.max(0, round2(op.quantity)) }).eq("id", op.itemId);
     case "delete":
       return supabase.from("items").delete().eq("id", op.itemId);
     case "purchase": {
@@ -272,6 +300,13 @@ function request(op: Op): PromiseLike<Res> {
       return supabase.from("shopping_list").update(op.patch).eq("id", op.entryId);
     case "list_delete":
       return supabase.from("shopping_list").delete().eq("id", op.entryId);
+    case "recipe_cooked":
+      return supabase.rpc("mark_recipe_cooked", {
+        p_op_id: op.id,
+        p_recipe: op.recipeId,
+        p_delta: op.delta,
+        p_saved: op.saved,
+      });
     default:
       throw new Error("Unknown operation");
   }

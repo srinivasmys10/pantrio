@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
-import { Boxes, ChevronRight, LogOut, Plus, ScanLine, ShoppingCart, UserPlus, Users, Wallet } from "lucide-react";
+import { Boxes, ChefHat, ChevronRight, LogOut, PencilLine, Plus, ScanLine, ShoppingCart, UserPlus, Users, Wallet } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { memberName, useHousehold } from "@/lib/household";
 import { clearLocal, readOps } from "@/lib/offline";
@@ -21,6 +22,7 @@ const NAV = [
   { href: "/", label: "Inventory", short: "Inventory", icon: Boxes },
   { href: "/scan", label: "Scan receipt", short: "Scan", icon: ScanLine },
   { href: "/shopping", label: "Shopping list", short: "Shopping", icon: ShoppingCart },
+  { href: "/recipes", label: "Recipe ideas", short: "Recipes", icon: ChefHat },
   { href: "/spending", label: "Spending & prices", short: "Spending", icon: Wallet },
   { href: "/household", label: "Household", short: "Household", icon: Users },
 ] as const;
@@ -34,6 +36,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const toBuy = list?.filter((e) => !e.checked).length ?? 0;
   const qc = useQueryClient();
   const members = household?.members ?? [];
+  const [addMenu, setAddMenu] = useState(false);
+  useEffect(() => setAddMenu(false), [pathname]);
+  const tab = (href: string) => NAV.find((n) => n.href === href)!;
 
   async function handleSignOut() {
     if (!user) return;
@@ -158,18 +163,64 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <main className="mx-auto max-w-5xl px-4 pb-32 md:px-8 md:pb-12 md:pt-8">{children}</main>
 
-      {/* Mobile bottom tab bar: Inventory · Scan · (+) · Shopping · Spending (Household is in the header) */}
+      {/* Mobile "+" menu: scan a receipt or add by hand */}
+      <AnimatePresence>
+        {addMenu && (
+          <motion.div className="fixed inset-0 z-40 md:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <div className="absolute inset-0 bg-zinc-950/30 backdrop-blur-[2px]" onClick={() => setAddMenu(false)} />
+            <motion.div
+              initial={{ y: 24, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 24, opacity: 0 }}
+              transition={{ type: "spring", damping: 28, stiffness: 380 }}
+              className="absolute inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] mx-auto grid max-w-md grid-cols-2 gap-3"
+            >
+              <Link
+                href="/scan"
+                onClick={() => setAddMenu(false)}
+                className="flex flex-col items-center gap-2 rounded-2xl bg-white p-5 text-sm font-semibold shadow-xl transition active:scale-95 dark:bg-zinc-900"
+              >
+                <span className="grid size-12 place-items-center rounded-2xl bg-emerald-600 text-white">
+                  <ScanLine className="size-6" />
+                </span>
+                Scan receipt
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddMenu(false);
+                  openItem();
+                }}
+                className="flex flex-col items-center gap-2 rounded-2xl bg-white p-5 text-sm font-semibold shadow-xl transition active:scale-95 dark:bg-zinc-900"
+              >
+                <span className="grid size-12 place-items-center rounded-2xl bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                  <PencilLine className="size-6" />
+                </span>
+                Add item
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Mobile bottom tab bar: Inventory · Shopping · (+ scan / add) · Recipes · Spending (Household is in the header) */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200/70 bg-white/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden dark:border-zinc-800 dark:bg-zinc-950/85">
         <div className="mx-auto grid h-16 max-w-md grid-cols-5 items-center">
-          <TabLink {...NAV[0]} active={pathname === NAV[0].href} />
-          <TabLink {...NAV[1]} active={pathname === NAV[1].href} />
-          <button type="button" onClick={() => openItem()} aria-label="Add item" className="flex justify-center">
+          <TabLink {...tab("/")} active={pathname === "/"} />
+          <TabLink {...tab("/shopping")} active={pathname === "/shopping"} badge={toBuy} />
+          <button
+            type="button"
+            onClick={() => setAddMenu((v) => !v)}
+            aria-label={addMenu ? "Close" : "Scan receipt or add item"}
+            aria-expanded={addMenu}
+            className="relative z-50 flex justify-center"
+          >
             <span className="grid size-12 place-items-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/30 transition active:scale-95">
-              <Plus className="size-6" />
+              <Plus className={cn("size-6 transition-transform", addMenu && "rotate-45")} />
             </span>
           </button>
-          <TabLink {...NAV[2]} active={pathname === NAV[2].href} badge={toBuy} />
-          <TabLink {...NAV[3]} active={pathname === NAV[3].href} />
+          <TabLink {...tab("/recipes")} active={pathname === "/recipes"} />
+          <TabLink {...tab("/spending")} active={pathname === "/spending"} />
         </div>
       </nav>
     </div>

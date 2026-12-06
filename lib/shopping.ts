@@ -14,7 +14,7 @@ import { matchesQuery, nameKey } from "./utils";
  */
 
 export const SHOPPING_KEY = ["shopping"];
-const cacheKey = (uid: string) => `pantrypal:shopping:${uid}`;
+const cacheKey = (uid: string) => `pantrio:shopping:${uid}`;
 
 export function applyListOps(entries: ListEntry[], ops: Op[]): ListEntry[] {
   let out = entries;
@@ -84,24 +84,31 @@ export function useShoppingActions() {
       requestSync();
     };
 
-    const entryFor = (name: string, item: Item | null | undefined, quantity = 1): ListEntry => ({
+    const entryFor = (
+      name: string,
+      item: Item | null | undefined,
+      quantity = 1,
+      autoKey: string | null = null,
+      note: string | null = null,
+    ): ListEntry => ({
       id: uuid(),
       added_by: uid ?? null,
       item_id: item?.id ?? null,
       name: name.trim().replace(/\s+/g, " ").slice(0, 120),
       quantity: Math.max(1, round2(quantity)),
-      note: null,
+      note: note?.trim().slice(0, 120) || null,
       checked: false,
+      auto_key: autoKey,
       created_at: new Date().toISOString(),
     });
 
     return {
       /** Adds something to the list (does nothing if it's already there). */
-      add(name: string, opts: { item?: Item | null; quantity?: number } = {}): AddResult {
+      add(name: string, opts: { item?: Item | null; quantity?: number; note?: string | null } = {}): AddResult {
         const clean = name.trim();
         if (!uid || !clean) return "invalid";
         if (isOnList(current(), clean)) return "exists";
-        commit([{ id: uuid(), kind: "list_insert", row: entryFor(clean, opts.item, opts.quantity) }]);
+        commit([{ id: uuid(), kind: "list_insert", row: entryFor(clean, opts.item, opts.quantity, null, opts.note ?? null) }]);
         return "added";
       },
 
@@ -118,6 +125,33 @@ export function useShoppingActions() {
         }
         commit(ops);
         return ops.length;
+      },
+
+      /** Pantrio adds things it thinks are finished. `key` stops the same "finished" being added twice. */
+      addAuto(rows: { item: Item; key: string }[]) {
+        const list = current();
+        const seen = new Set(list.map((e) => nameKey(e.name)));
+        const ops: Op[] = [];
+        for (const { item, key } of rows) {
+          const k = nameKey(item.name);
+          if (seen.has(k)) continue;
+          seen.add(k);
+          ops.push({ id: uuid(), kind: "list_insert", row: entryFor(item.name, item, 1, key) });
+        }
+        commit(ops);
+        return ops.length;
+      },
+
+      /** Undo a removal: puts the same entries back. */
+      restore(entries: ListEntry[]) {
+        const have = new Set(current().map((e) => e.id));
+        commit(entries.filter((e) => !have.has(e.id)).map((e): Op => ({ id: uuid(), kind: "list_insert", row: e })));
+      },
+
+      /** Takes an item's automatic entry off the list (e.g. you said you still have it). */
+      removeAutoFor(itemId: string) {
+        const hits = current().filter((e) => e.auto_key && e.item_id === itemId && !e.checked);
+        commit(hits.map((e): Op => ({ id: uuid(), kind: "list_delete", entryId: e.id })));
       },
 
       toggle(entry: ListEntry) {

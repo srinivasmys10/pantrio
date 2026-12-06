@@ -1,3 +1,4 @@
+import "./rename-migration"; // must stay first: moves on-device data saved under the old app name
 import { createClient } from "@supabase/supabase-js";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

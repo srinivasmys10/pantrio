@@ -2,16 +2,25 @@
 
 import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
-import { Check, ListPlus, Minus, Plus, ScanLine, Share2, ShoppingBasket, X } from "lucide-react";
+import { motion, useMotionValue, useTransform } from "framer-motion";
+import { Check, ListPlus, Minus, Plus, ScanLine, Share2, ShoppingBasket, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, Button, Card, Input, buttonClass } from "@/components/ui";
 import { useInventory, useItems } from "@/lib/inventory";
 import { useShoppingActions, useShoppingList } from "@/lib/shopping";
+import { levelLabel, stockOf, type Stock } from "@/lib/stock";
 import type { Item, ListEntry, NewItem } from "@/lib/types";
-import { cn, emojiFor, expiryLabel, formatMoney, formatQty, isExpiringSoon, nameKey, stockStatus, todayISO } from "@/lib/utils";
+import { cn, emojiFor, expiryLabel, formatMoney, formatQty, isExpiringSoon, nameKey, todayISO } from "@/lib/utils";
 
 const lastBought = (i: Item) =>
   i.last_price != null ? `${formatMoney(i.last_price)}${i.last_store ? ` at ${i.last_store}` : ""}` : i.last_store ? `from ${i.last_store}` : null;
+
+function stockText(i: Item, s: Stock) {
+  if (s.status === "out") return "Finished";
+  if (s.status === "probably") return "Probably finished";
+  if (s.tracking === "staple") return `${s.estimated ? "About " : ""}${levelLabel(s.level ?? 0).toLowerCase()} left`;
+  return `Have ${formatQty(i.quantity)}`;
+}
 
 export default function ShoppingPage() {
   const { data: itemsData } = useItems();
@@ -32,8 +41,9 @@ export default function ShoppingPage() {
   const suggestions = useMemo(
     () =>
       items
-        .filter((i) => stockStatus(i) !== "ok" && !listed.has(nameKey(i.name)))
-        .sort((a, b) => Number(a.quantity) - Number(b.quantity) || a.name.localeCompare(b.name)),
+        .map((i) => ({ item: i, stock: stockOf(i) }))
+        .filter(({ item, stock }) => stock.status !== "ok" && !listed.has(nameKey(item.name)))
+        .sort((a, b) => a.item.name.localeCompare(b.item.name)),
     [items, listed],
   );
   const useSoon = useMemo(() => items.filter(isExpiringSoon), [items]);
@@ -50,6 +60,34 @@ export default function ShoppingPage() {
     }
     return { total, priced };
   }, [toBuy, byId, byName]);
+
+  /**
+   * Removes entries, with Undo. Removing something Pantrio added automatically also tells it
+   * not to add that item again until you next buy it.
+   */
+  function removeEntries(entries: ListEntry[], label?: string) {
+    if (!entries.length) return;
+    const dismissed: { item: Item; before: string | null }[] = [];
+    for (const e of entries) {
+      const item = e.auto_key ? itemFor(e) : undefined;
+      if (item) {
+        dismissed.push({ item, before: item.list_dismissed_at ?? null });
+        inv.update(item, { list_dismissed_at: new Date().toISOString() });
+      }
+    }
+    shopping.removeMany(entries);
+    toast(label ?? (entries.length === 1 ? `${entries[0].name} removed` : `${entries.length} items removed`), {
+      id: "pp-list-remove",
+      description: dismissed.length ? "Pantrio won't add these again until you next buy them." : undefined,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          shopping.restore(entries);
+          for (const d of dismissed) inv.update({ ...d.item, list_dismissed_at: "" }, { list_dismissed_at: d.before });
+        },
+      },
+    });
+  }
 
   function addTyped(e: FormEvent) {
     e.preventDefault();
@@ -75,7 +113,7 @@ export default function ShoppingPage() {
     }
   }
 
-  /** "Done shopping" without a receipt: top up the kitchen for everything ticked off. */
+  /** "Done shopping" without a receipt: restock the kitchen for everything ticked off. */
   function restock() {
     const rows: NewItem[] = [];
     let unknown = 0;
@@ -116,12 +154,20 @@ export default function ShoppingPage() {
     );
   }
 
+  const rowProps = (e: ListEntry) => ({
+    entry: e,
+    item: itemFor(e),
+    onToggle: () => shopping.toggle(e),
+    onQty: (q: number) => shopping.setQuantity(e, q),
+    onRemove: () => removeEntries([e]),
+  });
+
   return (
     <div className="space-y-6">
       <div className="flex items-end justify-between gap-4 pt-2 md:pt-0">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Shopping list</h1>
-          <p className="mt-1 text-sm text-zinc-500">Add what you need, then tap items to tick them off in the store.</p>
+          <p className="mt-1 text-sm text-zinc-500">Tap to tick off in the store. Finished items are added for you.</p>
         </div>
         {toBuy.length > 0 && (
           <Button variant="secondary" onClick={share}>
@@ -152,7 +198,20 @@ export default function ShoppingPage() {
 
       {/* To buy */}
       <section>
-        <SectionTitle title="To buy" count={toBuy.length} />
+        <div className="mb-2.5 flex items-center justify-between gap-2">
+          <SectionTitle title="To buy" count={toBuy.length} className="mb-0" />
+          {toBuy.length > 1 && (
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={() => {
+                if (window.confirm(`Remove all ${toBuy.length} items from the list?`)) removeEntries(toBuy, "List cleared");
+              }}
+            >
+              <Trash2 className="size-4" /> Clear list
+            </Button>
+          )}
+        </div>
         {isPending && !listData ? (
           <div className="h-32 animate-pulse rounded-2xl bg-zinc-200/60 dark:bg-zinc-800/60" />
         ) : toBuy.length === 0 ? (
@@ -160,22 +219,28 @@ export default function ShoppingPage() {
             <ShoppingBasket className="mx-auto size-8 text-zinc-300 dark:text-zinc-600" />
             <p className="mt-2 font-medium">{inTrolley.length ? "Everything's in the trolley 🎉" : "Your list is empty"}</p>
             <p className="mt-1 text-sm text-zinc-500">
-              {suggestions.length ? "Add things above, or pick from what's running low below." : "Add things above, or from any item in your kitchen."}
+              Add things above. Items you finish, or that are probably finished, are added automatically.
             </p>
           </Card>
         ) : (
           <>
             <ul className="divide-y divide-zinc-100 overflow-hidden rounded-2xl border border-zinc-200/80 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
               {toBuy.map((e) => (
-                <EntryRow key={e.id} entry={e} item={itemFor(e)} onToggle={() => shopping.toggle(e)} onQty={(q) => shopping.setQuantity(e, q)} onRemove={() => shopping.remove(e)} />
+                <EntryRow key={e.id} {...rowProps(e)} />
               ))}
             </ul>
-            {estimate.priced > 0 && (
-              <p className="mt-2 px-1 text-sm text-zinc-500">
-                About <strong className="tabular-nums text-zinc-800 dark:text-zinc-200">{formatMoney(estimate.total)}</strong> based on what you last paid
-                {estimate.priced < toBuy.length && ` (${estimate.priced} of ${toBuy.length} have a price)`}.
-              </p>
-            )}
+            <p className="mt-2 px-1 text-xs text-zinc-500">
+              <span className="md:hidden">Swipe left on an item, or tap </span>
+              <span className="hidden md:inline">Tap </span>
+              <Trash2 className="inline size-3 align-[-1px]" /> to remove it.
+              {estimate.priced > 0 && (
+                <>
+                  {" "}
+                  About <strong className="tabular-nums text-zinc-800 dark:text-zinc-200">{formatMoney(estimate.total)}</strong> based on what you last paid
+                  {estimate.priced < toBuy.length && ` (${estimate.priced} of ${toBuy.length} have a price)`}.
+                </>
+              )}
+            </p>
           </>
         )}
       </section>
@@ -187,7 +252,7 @@ export default function ShoppingPage() {
           <div className="overflow-hidden rounded-2xl border border-zinc-200/80 bg-white dark:border-zinc-800 dark:bg-zinc-900">
             <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
               {inTrolley.map((e) => (
-                <EntryRow key={e.id} entry={e} item={itemFor(e)} onToggle={() => shopping.toggle(e)} onQty={(q) => shopping.setQuantity(e, q)} onRemove={() => shopping.remove(e)} />
+                <EntryRow key={e.id} {...rowProps(e)} />
               ))}
             </ul>
             <div className="border-t border-zinc-100 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-800/40">
@@ -202,7 +267,7 @@ export default function ShoppingPage() {
                 <Button size="sm" variant="secondary" onClick={restock}>
                   Restock without receipt
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => shopping.removeMany(inTrolley)}>
+                <Button size="sm" variant="ghost" onClick={() => removeEntries(inTrolley, "Trolley cleared")}>
                   Clear
                 </Button>
               </div>
@@ -211,7 +276,7 @@ export default function ShoppingPage() {
         </section>
       )}
 
-      {/* Suggestions */}
+      {/* Suggestions: low, or finished items you removed from the list */}
       {suggestions.length > 0 && (
         <section>
           <div className="mb-2.5 flex items-center justify-between">
@@ -221,7 +286,7 @@ export default function ShoppingPage() {
                 size="sm"
                 variant="ghost"
                 onClick={() => {
-                  const n = shopping.addItems(suggestions);
+                  const n = shopping.addItems(suggestions.map((s) => s.item));
                   toast.success(`Added ${n} item${n === 1 ? "" : "s"} to your list`);
                 }}
               >
@@ -230,7 +295,7 @@ export default function ShoppingPage() {
             )}
           </div>
           <ul className="divide-y divide-zinc-100 overflow-hidden rounded-2xl border border-zinc-200/80 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
-            {suggestions.map((i) => {
+            {suggestions.map(({ item: i, stock }) => {
               const last = lastBought(i);
               return (
                 <li key={i.id} className="flex items-center gap-3 px-4 py-3">
@@ -238,7 +303,7 @@ export default function ShoppingPage() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{i.name}</p>
                     <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-zinc-500">
-                      {Number(i.quantity) <= 0 ? <Badge tone="red">Out</Badge> : <Badge tone="amber">{formatQty(i.quantity)} left</Badge>}
+                      <Badge tone={stock.status === "low" ? "amber" : "red"}>{stockText(i, stock)}</Badge>
                       {last && <span className="truncate">Last {last}</span>}
                     </p>
                   </div>
@@ -280,6 +345,8 @@ function SectionTitle({ title, count, className }: { title: string; count: numbe
   );
 }
 
+const SWIPE_DELETE = 96;
+
 function EntryRow({
   entry,
   item,
@@ -294,53 +361,90 @@ function EntryRow({
   onRemove: () => void;
 }) {
   const qty = Number(entry.quantity);
+  const stock = item ? stockOf(item) : null;
   const last = item ? lastBought(item) : null;
-  const info = item ? `Have ${formatQty(item.quantity)}${last ? ` · last ${last}` : ""}` : "Not in your kitchen yet";
+  const base = item && stock ? [stockText(item, stock), last ? `last ${last}` : null].filter(Boolean).join(" · ") : "Not in your kitchen yet";
+  const info = entry.note ? `${entry.note} · ${base}` : base;
+
+  // Swipe left to delete (phones). The red "Remove" area is revealed underneath.
+  const x = useMotionValue(0);
+  const revealOpacity = useTransform(x, [-SWIPE_DELETE, -24, 0], [1, 0.6, 0]);
 
   return (
-    <li className="flex items-center gap-3 px-3 py-2.5 sm:px-4">
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={entry.checked}
-        aria-label={entry.checked ? `Untick ${entry.name}` : `Tick off ${entry.name}`}
-        onClick={onToggle}
-        className={cn(
-          "grid size-7 shrink-0 place-items-center rounded-full border-2 transition active:scale-90",
-          entry.checked ? "border-emerald-600 bg-emerald-600 text-white" : "border-zinc-300 hover:border-emerald-500 dark:border-zinc-600",
-        )}
+    <li className="relative overflow-hidden">
+      <motion.div
+        style={{ opacity: revealOpacity }}
+        className="absolute inset-0 flex items-center justify-end gap-2 bg-rose-600 pr-5 text-sm font-semibold text-white"
+        aria-hidden
       >
-        {entry.checked && <Check className="size-4" strokeWidth={3} />}
-      </button>
-      <button type="button" onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-3 py-1 text-left">
-        <span className={cn("text-2xl", entry.checked && "opacity-50")}>{emojiFor(entry.name, item?.category)}</span>
-        <span className="min-w-0">
-          <span className={cn("block truncate font-medium", entry.checked && "text-zinc-400 line-through")}>
-            {entry.name}
-            {entry.checked && qty > 1 && ` ×${formatQty(qty)}`}
+        <Trash2 className="size-4" /> Remove
+      </motion.div>
+
+      <motion.div
+        style={{ x }}
+        drag="x"
+        dragDirectionLock
+        dragConstraints={{ left: 0, right: 0 }}
+        dragElastic={{ left: 0.6, right: 0 }}
+        onDragEnd={(_, info) => {
+          if (info.offset.x < -SWIPE_DELETE || info.velocity.x < -700) onRemove();
+        }}
+        className="relative flex touch-pan-y items-center gap-3 bg-white px-3 py-2.5 sm:px-4 dark:bg-zinc-900"
+      >
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={entry.checked}
+          aria-label={entry.checked ? `Untick ${entry.name}` : `Tick off ${entry.name}`}
+          onClick={onToggle}
+          className={cn(
+            "grid size-7 shrink-0 place-items-center rounded-full border-2 transition active:scale-90",
+            entry.checked ? "border-emerald-600 bg-emerald-600 text-white" : "border-zinc-300 hover:border-emerald-500 dark:border-zinc-600",
+          )}
+        >
+          {entry.checked && <Check className="size-4" strokeWidth={3} />}
+        </button>
+        <button type="button" onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-3 py-1 text-left">
+          <span className={cn("text-2xl", entry.checked && "opacity-50")}>{emojiFor(entry.name, item?.category)}</span>
+          <span className="min-w-0">
+            <span className={cn("flex items-center gap-1.5 font-medium", entry.checked && "text-zinc-400 line-through")}>
+              <span className="truncate">
+                {entry.name}
+                {entry.checked && qty > 1 && ` ×${formatQty(qty)}`}
+              </span>
+              {entry.auto_key && !entry.checked && (
+                <span
+                  title="Added automatically because it's finished or probably finished"
+                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 no-underline dark:bg-sky-500/15 dark:text-sky-300"
+                >
+                  <Sparkles className="size-2.5" /> Auto
+                </span>
+              )}
+            </span>
+            {!entry.checked && <span className="block truncate text-xs text-zinc-500">{info}</span>}
           </span>
-          {!entry.checked && <span className="block truncate text-xs text-zinc-500">{info}</span>}
-        </span>
-      </button>
-      {!entry.checked && (
-        <div className="flex shrink-0 items-center rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-800">
-          <button type="button" aria-label="Fewer" disabled={qty <= 1} onClick={() => onQty(qty - 1)} className="grid size-7 place-items-center rounded-full disabled:opacity-30">
-            <Minus className="size-3.5" />
-          </button>
-          <span className="w-6 text-center text-sm font-semibold tabular-nums">{formatQty(qty)}</span>
-          <button type="button" aria-label="More" onClick={() => onQty(qty + 1)} className="grid size-7 place-items-center rounded-full">
-            <Plus className="size-3.5" />
-          </button>
-        </div>
-      )}
-      <button
-        type="button"
-        aria-label={`Remove ${entry.name}`}
-        onClick={onRemove}
-        className="grid size-8 shrink-0 place-items-center rounded-full text-zinc-400 transition hover:bg-zinc-100 hover:text-rose-600 dark:hover:bg-zinc-800"
-      >
-        <X className="size-4" />
-      </button>
+        </button>
+        {!entry.checked && (
+          <div className="flex shrink-0 items-center rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-800">
+            <button type="button" aria-label="Fewer" disabled={qty <= 1} onClick={() => onQty(qty - 1)} className="grid size-7 place-items-center rounded-full disabled:opacity-30">
+              <Minus className="size-3.5" />
+            </button>
+            <span className="w-6 text-center text-sm font-semibold tabular-nums">{formatQty(qty)}</span>
+            <button type="button" aria-label="More" onClick={() => onQty(qty + 1)} className="grid size-7 place-items-center rounded-full">
+              <Plus className="size-3.5" />
+            </button>
+          </div>
+        )}
+        <button
+          type="button"
+          aria-label={`Remove ${entry.name} from the list`}
+          title="Remove from list"
+          onClick={onRemove}
+          className="grid size-9 shrink-0 place-items-center rounded-full text-zinc-400 transition hover:bg-rose-50 hover:text-rose-600 active:scale-90 dark:text-zinc-500 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+        >
+          <Trash2 className="size-[18px]" />
+        </button>
+      </motion.div>
     </li>
   );
 }

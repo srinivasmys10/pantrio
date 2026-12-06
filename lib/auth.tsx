@@ -8,7 +8,7 @@ export type AppUser = { id: string; email: string | null };
 type AuthState = { user: AppUser | null; loading: boolean; signOut: () => Promise<void> };
 
 const AuthContext = createContext<AuthState>({ user: null, loading: true, signOut: async () => {} });
-const LAST_USER_KEY = "pantrypal:last-user";
+const LAST_USER_KEY = "pantrio:last-user";
 
 const fromSession = (s: Session): AppUser => ({ id: s.user.id, email: s.user.email ?? null });
 

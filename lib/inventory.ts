@@ -17,6 +17,7 @@ import {
   type Op,
 } from "./offline";
 import type { Item, ItemFields, NewItem } from "./types";
+import { defaultTracking, trackingOf } from "./stock";
 import { mergeKey, todayISO } from "./utils";
 
 export const ITEMS_KEY = ["items"];
@@ -61,6 +62,8 @@ export function useInventory() {
 
   return useMemo(() => {
     const current = () => qc.getQueryData<Item[]>(ITEMS_KEY) ?? [];
+    const byId = (id: string) => current().find((i) => i.id === id);
+    const nowISO = () => new Date().toISOString();
 
     const commit = (ops: Op[]) => {
       if (!uid || !ops.length) return;
@@ -69,17 +72,39 @@ export function useInventory() {
       requestSync();
     };
 
+    /** Level change for a staple, keeping quantity consistent (Out = 0 packs, anything else ≥ 1). */
+    const levelOps = (item: Item, level: number): Op[] => {
+      const qty = Number(item.quantity) || 0;
+      const ops: Op[] = [{ id: uuid(), kind: "update", itemId: item.id, patch: { level, confirmed_at: nowISO() } }];
+      if (level <= 0 && qty > 0) ops.push({ id: uuid(), kind: "set_qty", itemId: item.id, quantity: 0 });
+      if (level > 0 && qty <= 0) ops.push({ id: uuid(), kind: "set_qty", itemId: item.id, quantity: 1 });
+      return ops;
+    };
+
+    /** "It's finished": staples go to Out, everything else to 0. */
+    const finishedOps = (item: Item): Op[] =>
+      trackingOf(item) === "staple"
+        ? levelOps(item, 0)
+        : [
+            { id: uuid(), kind: "set_qty", itemId: item.id, quantity: 0 },
+            { id: uuid(), kind: "update", itemId: item.id, patch: { confirmed_at: nowISO() } },
+          ];
+
     return {
       /**
-       * Adds items. Anything you already have (same name + location) is topped up instead of duplicated.
+       * Adds items. Anything you already have (same name + location) is merged, not duplicated:
+       *  - fresh items: the new purchase replaces the old one (it's been used up)
+       *  - staples: back to Full
+       *  - packs: added on top
        * Every add is also recorded in purchase history, with the store and price when known.
        */
       add(rows: NewItem[]) {
         if (!uid) return { inserted: 0, merged: 0 };
-        const now = new Date().toISOString();
+        const now = nowISO();
         const byKey = new Map(current().map((i) => [mergeKey(i.name, i.location), i]));
         const inserts = new Map<string, Item>();
         const merged = new Set<string>();
+        const replaced = new Set<string>(); // fresh items already replaced in this batch: further lines add up
         const ops: Op[] = [];
         const purchases: Op[] = [];
 
@@ -102,16 +127,29 @@ export function useInventory() {
             if (unitPrice !== null) ex.last_price = unitPrice;
             itemId = ex.id;
           } else if (ex) {
-            if (qty) ops.push({ id: uuid(), kind: "delta", itemId: ex.id, delta: qty });
-            const next: Item = { ...ex, quantity: round2(Number(ex.quantity) + qty) };
+            const tracking = trackingOf(ex);
+            const isNewer = !ex.purchase_date || purchasedOn >= ex.purchase_date; // an old receipt scanned late doesn't restock
+            const next: Item = { ...ex };
             const patch: ItemPatch = {};
-            const keepOld = Number(ex.quantity) > 0 && !!ex.expiry_date; // older stock expires first
-            if (!keepOld && row.expiry_date) patch.expiry_date = row.expiry_date;
-            // An older receipt scanned late shouldn't overwrite "last bought".
-            if (!ex.purchase_date || purchasedOn >= ex.purchase_date) {
+
+            if (tracking === "perishable" && isNewer && !replaced.has(ex.id)) {
+              ops.push({ id: uuid(), kind: "set_qty", itemId: ex.id, quantity: qty });
+              next.quantity = qty;
+              replaced.add(ex.id);
+            } else if (tracking !== "perishable" || isNewer) {
+              if (qty) ops.push({ id: uuid(), kind: "delta", itemId: ex.id, delta: qty });
+              next.quantity = round2(Number(ex.quantity) + qty);
+            }
+
+            if (isNewer) {
+              if (tracking === "staple" && Number(ex.level ?? 0) !== 1) patch.level = 1;
+              patch.confirmed_at = now;
               if (purchasedOn !== ex.purchase_date) patch.purchase_date = purchasedOn;
               if (store && store !== ex.last_store) patch.last_store = store;
               if (unitPrice !== null && (ex.last_price == null || unitPrice !== Number(ex.last_price))) patch.last_price = unitPrice;
+              if (row.expiry_date && (tracking === "perishable" || !ex.expiry_date || Number(ex.quantity) <= 0)) {
+                patch.expiry_date = row.expiry_date;
+              }
             }
             if (Object.keys(patch).length) {
               ops.push({ id: uuid(), kind: "update", itemId: ex.id, patch });
@@ -121,6 +159,8 @@ export function useInventory() {
             merged.add(ex.id);
             itemId = ex.id;
           } else {
+            const tracking = row.tracking ?? null;
+            const effective = tracking ?? defaultTracking(row.category, row.unit);
             const item: Item = {
               id: uuid(),
               user_id: uid,
@@ -136,6 +176,12 @@ export function useInventory() {
               receipt_id: row.receipt_id ?? null,
               last_store: store,
               last_price: unitPrice,
+              tracking,
+              level: effective === "staple" ? (row.level ?? (qty > 0 ? 1 : 0)) : null,
+              confirmed_at: now,
+              usage_days: null,
+              usage_samples: 0,
+              list_dismissed_at: null,
               created_at: now,
               updated_at: now,
             };
@@ -179,7 +225,7 @@ export function useInventory() {
         const { quantity, ...rest } = patch;
         const original = item as unknown as Record<string, unknown>;
         const changed = Object.fromEntries(
-          Object.entries(rest).filter(([k, v]) => v !== undefined && v !== original[k]),
+          Object.entries(rest).filter(([k, v]) => v !== undefined && v !== (original[k] ?? null)),
         ) as ItemPatch;
         if ("last_store" in changed) changed.last_store = cleanStore(changed.last_store);
         if ("last_price" in changed) changed.last_price = cleanMoney(changed.last_price);
@@ -193,9 +239,68 @@ export function useInventory() {
         commit(ops);
       },
 
-      /** +1 / -1 buttons. */
+      /** +1 / -1 buttons. Going to 0, or back up from 0, also counts as "checked". */
       adjust(id: string, delta: number) {
-        if (delta) commit([{ id: uuid(), kind: "delta", itemId: id, delta: round2(delta) }]);
+        if (!delta) return;
+        const item = byId(id);
+        const ops: Op[] = [{ id: uuid(), kind: "delta", itemId: id, delta: round2(delta) }];
+        if (item) {
+          const before = Number(item.quantity) || 0;
+          const after = Math.max(0, before + delta);
+          if ((before > 0) !== (after > 0)) {
+            ops.push({ id: uuid(), kind: "update", itemId: id, patch: { confirmed_at: nowISO() } });
+          }
+        }
+        commit(ops);
+      },
+
+      /** Staples: Full / Half / Low / Out. */
+      setLevel(item: Item, level: number) {
+        commit(levelOps(item, level));
+      },
+
+      /** "Still have it": resets the "probably finished" clock. Staples can pass the level they have. */
+      confirmHave(item: Item, level?: number) {
+        if (trackingOf(item) === "staple") {
+          commit(levelOps(item, Math.max(0.25, level ?? Number(item.level ?? 1))));
+          return;
+        }
+        const ops: Op[] = [{ id: uuid(), kind: "update", itemId: item.id, patch: { confirmed_at: nowISO() } }];
+        if (Number(item.quantity) <= 0) ops.push({ id: uuid(), kind: "set_qty", itemId: item.id, quantity: 1 });
+        commit(ops);
+      },
+
+      /** "It's finished". */
+      markFinished(item: Item) {
+        commit(finishedOps(item));
+      },
+
+      /** After cooking: this much is left, in the item's own units (0 = finished). Sent as a difference. */
+      setRemaining(item: Item, left: number) {
+        const l = Math.max(0, round2(left));
+        if (l <= 0) return commit(finishedOps(item));
+        const delta = round2(l - (Number(item.quantity) || 0));
+        const ops: Op[] = [];
+        if (delta) ops.push({ id: uuid(), kind: "delta", itemId: item.id, delta });
+        ops.push({ id: uuid(), kind: "update", itemId: item.id, patch: { confirmed_at: nowISO() } });
+        commit(ops);
+      },
+
+      /** Puts an item back exactly as it was (undo in the quick check). */
+      restore(before: Item) {
+        const now = byId(before.id);
+        if (!now) return;
+        const ops: Op[] = [];
+        if (Number(now.quantity) !== Number(before.quantity)) {
+          ops.push({ id: uuid(), kind: "set_qty", itemId: before.id, quantity: Number(before.quantity) });
+        }
+        ops.push({
+          id: uuid(),
+          kind: "update",
+          itemId: before.id,
+          patch: { level: before.level ?? null, confirmed_at: before.confirmed_at ?? null },
+        });
+        commit(ops);
       },
 
       remove(id: string) {

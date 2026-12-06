@@ -87,10 +87,10 @@ export default function HouseholdPage() {
 
   async function share() {
     const link = inviteLink(hh!.invite_code);
-    const text = `Join "${hh!.name}" on PantryPal so we can share our grocery inventory. Invite code: ${formatCode(hh!.invite_code)}`;
+    const text = `Join "${hh!.name}" on Pantrio so we can share our grocery inventory. Invite code: ${formatCode(hh!.invite_code)}`;
     try {
       if (typeof navigator.share === "function") {
-        await navigator.share({ title: "Join my PantryPal kitchen", text, url: link });
+        await navigator.share({ title: "Join my Pantrio kitchen", text, url: link });
       } else {
         await navigator.clipboard.writeText(`${text}\n${link}`);
         toast.success("Invite link copied");

@@ -31,7 +31,7 @@ export type InvitePreview = {
 };
 
 export const HOUSEHOLD_KEY = ["household"];
-const cacheKey = (uid: string) => `pantrypal:household:${uid}`;
+const cacheKey = (uid: string) => `pantrio:household:${uid}`;
 
 function readCache(uid?: string): Household | undefined {
   if (!uid || typeof window === "undefined") return undefined;
@@ -74,7 +74,7 @@ export const formatCode = (c: string) => (c.length === 10 ? `${c.slice(0, 5)}-${
 export const inviteLink = (code: string) => `${window.location.origin}/join?code=${code}`;
 
 /* An invite link opened while signed out is remembered, so it survives signing up. */
-const PENDING_KEY = "pantrypal:pending-invite";
+const PENDING_KEY = "pantrio:pending-invite";
 const PENDING_TTL = 7 * 86_400_000;
 
 export function savePendingInvite(code: string) {

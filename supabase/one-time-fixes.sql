@@ -1,5 +1,5 @@
 -- =====================================================================
--- PantryPal one-time fixes (December 2026)
+-- Pantrio one-time fixes (December 2026)
 -- Run ONCE in Supabase -> SQL Editor, after running schema.sql.
 --
 -- 1. Receipt dates that were read month-first: "05/12/2026" saved as 12 May

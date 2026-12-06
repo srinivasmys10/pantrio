@@ -8,9 +8,11 @@ import { AuthProvider, useAuth } from "@/lib/auth";
 import { HOUSEHOLD_KEY, readPendingInvite, savePendingInvite, useHousehold } from "@/lib/household";
 import { ITEMS_KEY, PURCHASES_KEY } from "@/lib/inventory";
 import { forgetCachedItems, startSync } from "@/lib/offline";
+import { RECIPES_KEY } from "@/lib/recipes";
 import { SHOPPING_KEY } from "@/lib/shopping";
 import { supabase } from "@/lib/supabase";
 import { AppShell } from "./app-shell";
+import { AutoShoppingList } from "./auto-shopping-list";
 import { ItemDialogProvider } from "./item-dialog";
 import { LoginScreen } from "./login-screen";
 import { Logo } from "./logo";
@@ -63,6 +65,7 @@ function SignedIn({ uid, children }: { uid: string; children: ReactNode }) {
         void qc.invalidateQueries({ queryKey: ITEMS_KEY });
         void qc.invalidateQueries({ queryKey: PURCHASES_KEY });
         void qc.invalidateQueries({ queryKey: SHOPPING_KEY });
+        void qc.invalidateQueries({ queryKey: RECIPES_KEY });
       },
       onFailed: (message) => toast.error("One change couldn't be saved", { description: message }),
     });
@@ -78,6 +81,7 @@ function SignedIn({ uid, children }: { uid: string; children: ReactNode }) {
       void qc.invalidateQueries({ queryKey: ITEMS_KEY });
       void qc.invalidateQueries({ queryKey: PURCHASES_KEY });
       void qc.invalidateQueries({ queryKey: SHOPPING_KEY });
+      void qc.invalidateQueries({ queryKey: RECIPES_KEY });
     }
     lastHousehold.current = householdId;
   }, [householdId, uid, qc]);
@@ -88,6 +92,9 @@ function SignedIn({ uid, children }: { uid: string; children: ReactNode }) {
       .channel("household-sync")
       .on("postgres_changes", { event: "*", schema: "public", table: "items" }, () =>
         qc.invalidateQueries({ queryKey: ITEMS_KEY }),
+      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "recipes" }, () =>
+        qc.invalidateQueries({ queryKey: RECIPES_KEY }),
       )
       .on("postgres_changes", { event: "*", schema: "public", table: "shopping_list" }, () =>
         qc.invalidateQueries({ queryKey: SHOPPING_KEY }),
@@ -111,6 +118,7 @@ function SignedIn({ uid, children }: { uid: string; children: ReactNode }) {
   return (
     <ItemDialogProvider>
       <ReceiptQueueRunner uid={uid} />
+      <AutoShoppingList />
       <AppShell>{children}</AppShell>
     </ItemDialogProvider>
   );
