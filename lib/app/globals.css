@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+/*
+ * Pantrio palette: spruce teal (brand) + mango (attention) on cool grey-green neutrals.
+ * Components use Tailwind's emerald / amber / zinc names; they're remapped here so the
+ * whole app changes colour in one place. sky → teal, orange → mango. rose stays for "danger".
+ */
+@theme {
+  --color-emerald-50: #edf8f7;
+  --color-emerald-100: #d3efec;
+  --color-emerald-200: #a8ded9;
+  --color-emerald-300: #73c6bf;
+  --color-emerald-400: #3fa9a1;
+  --color-emerald-500: #1f8d86;
+  --color-emerald-600: #14736e;
+  --color-emerald-700: #135c59;
+  --color-emerald-800: #134a48;
+  --color-emerald-900: #123e3c;
+  --color-emerald-950: #062524;
+
+  --color-sky-50: #edf8f7;
+  --color-sky-100: #d3efec;
+  --color-sky-200: #a8ded9;
+  --color-sky-300: #73c6bf;
+  --color-sky-400: #3fa9a1;
+  --color-sky-500: #1f8d86;
+  --color-sky-600: #14736e;
+  --color-sky-700: #135c59;
+  --color-sky-800: #134a48;
+  --color-sky-900: #123e3c;
+  --color-sky-950: #062524;
+
+  --color-amber-50: #fff8ec;
+  --color-amber-100: #ffedd0;
+  --color-amber-200: #ffd89e;
+  --color-amber-300: #ffbd63;
+  --color-amber-400: #ffa133;
+  --color-amber-500: #f7860f;
+  --color-amber-600: #db6708;
+  --color-amber-700: #b54b0b;
+  --color-amber-800: #923b10;
+  --color-amber-900: #783211;
+  --color-amber-950: #451705;
+
+  --color-orange-50: #fff8ec;
+  --color-orange-100: #ffedd0;
+  --color-orange-200: #ffd89e;
+  --color-orange-300: #ffbd63;
+  --color-orange-400: #ffa133;
+  --color-orange-500: #f7860f;
+  --color-orange-600: #db6708;
+  --color-orange-700: #b54b0b;
+  --color-orange-800: #923b10;
+  --color-orange-900: #783211;
+  --color-orange-950: #451705;
+
+  --color-zinc-50: #f5f7f7;
+  --color-zinc-100: #ebefef;
+  --color-zinc-200: #d9dfdf;
+  --color-zinc-300: #bcc5c5;
+  --color-zinc-400: #929d9d;
+  --color-zinc-500: #6e7a7a;
+  --color-zinc-600: #556060;
+  --color-zinc-700: #424b4b;
+  --color-zinc-800: #2c3333;
+  --color-zinc-900: #1c2222;
+  --color-zinc-950: #111515;
+}
+
+@theme inline {
+  --font-sans: var(--font-nunito), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  @apply bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@layer base {
+  h1,
+  h2,
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
