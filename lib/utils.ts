@@ -42,6 +42,7 @@ export const mergeKey = (name: string, location: string) => `${nameKey(name)}|${
 
 export type StockStatus = "ok" | "low" | "out";
 
+/** Simple count-based status. Prefer stockOf() in lib/stock.ts, which also knows levels and predictions. */
 export function stockStatus(item: Pick<Item, "quantity" | "low_threshold">): StockStatus {
   const q = Number(item.quantity);
   if (q <= 0) return "out";

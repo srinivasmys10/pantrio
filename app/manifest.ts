@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "PantryPal: grocery inventory",
-    short_name: "PantryPal",
+    name: "Pantrio: grocery inventory",
+    short_name: "Pantrio",
     description: "Know exactly what groceries you have at home.",
     start_url: "/",
     display: "standalone",

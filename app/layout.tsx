@@ -7,9 +7,9 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "PantryPal",
+  title: "Pantrio",
   description: "Know exactly what groceries you have at home, even from the store aisle.",
-  appleWebApp: { capable: true, title: "PantryPal", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Pantrio", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

@@ -77,7 +77,7 @@ export const tripKey = (p: Purchase) => p.receipt_id ?? `${p.purchased_on}|${p.s
 
 const MONTHS_OF_DATA = 24; // enough to compare the last 12 months with the 12 before
 const PAGE = 1000; // Supabase returns at most 1000 rows per request
-const cacheKey = (uid: string) => `pantrypal:spending:${uid}`;
+const cacheKey = (uid: string) => `pantrio:spending:${uid}`;
 
 function readCache(uid: string): Purchase[] | undefined {
   try {

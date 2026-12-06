@@ -1,5 +1,5 @@
 -- =====================================================================
--- PantryPal database. Paste this WHOLE file into Supabase -> SQL Editor -> Run.
+-- Pantrio database. Paste this WHOLE file into Supabase -> SQL Editor -> Run.
 -- Safe to re-run, and it upgrades databases created by earlier versions
 -- (existing data is moved into a personal household for each user).
 -- =====================================================================
@@ -79,6 +79,12 @@ create table if not exists public.items (
   receipt_id     uuid references public.receipts on delete set null,
   last_store     text,
   last_price     numeric(10,2) check (last_price >= 0),
+  tracking       text check (tracking in ('perishable', 'staple', 'count')),  -- null = automatic from category & size
+  level          numeric(3,2) check (level between 0 and 1),               -- staples: 1 Full, 0.5 Half, 0.25 Low, 0 Out
+  confirmed_at   timestamptz,                                              -- last time someone confirmed what's left
+  usage_days     numeric(6,1),                                             -- typical days between purchases (learned)
+  usage_samples  int not null default 0,                                   -- how many gaps that's based on
+  list_dismissed_at timestamptz,                                           -- removed from the list by hand
   created_at     timestamptz not null default now(),
   updated_at     timestamptz not null default now()
 );
@@ -129,6 +135,30 @@ create table if not exists public.shopping_list (
   quantity      numeric(10,2) not null default 1 check (quantity > 0),
   note          text,
   checked       boolean not null default false,                         -- ticked off / in the trolley
+  auto_key      text,                                                   -- set when added automatically (item finished)
+  created_at    timestamptz not null default now()
+);
+
+-- Recipe ideas. Unsaved ones are deleted 8 weeks after they were suggested (see purge_old_recipes).
+create table if not exists public.recipes (
+  id            uuid primary key default gen_random_uuid(),
+  household_id  uuid not null default public.my_household_id() references public.households on delete cascade,
+  created_by    uuid default auth.uid() references auth.users on delete set null,
+  batch_id      uuid not null,                                  -- ideas suggested together
+  title         text not null check (char_length(title) between 1 and 120),
+  summary       text,
+  emoji         text,
+  minutes       int check (minutes between 1 and 600),
+  servings      int check (servings between 1 and 20),
+  ingredients   jsonb not null default '[]'::jsonb,             -- [{ name, amount, item_id, item_name, basic, optional }]
+  steps         jsonb not null default '[]'::jsonb,             -- ["Heat the oil…", …]
+  tags          text[] not null default '{}',
+  based_on      text[] not null default '{}',                   -- fresh items the ideas were made for
+  saved         boolean not null default false,                 -- saved = kept forever
+  saved_by      uuid references auth.users on delete set null,
+  saved_at      timestamptz,
+  cooked_count  int not null default 0,                          -- times someone said "I cooked this"
+  last_cooked_at timestamptz,
   created_at    timestamptz not null default now()
 );
 
@@ -140,6 +170,20 @@ alter table public.items
   add column if not exists last_price numeric(10,2) check (last_price >= 0);
 
 alter table public.purchases add column if not exists category text;
+
+alter table public.items
+  add column if not exists tracking text check (tracking in ('perishable', 'staple', 'count')),
+  add column if not exists level numeric(3,2) check (level between 0 and 1),
+  add column if not exists confirmed_at timestamptz,
+  add column if not exists usage_days numeric(6,1),
+  add column if not exists usage_samples int not null default 0,
+  add column if not exists list_dismissed_at timestamptz;
+
+alter table public.shopping_list add column if not exists auto_key text;
+
+alter table public.recipes
+  add column if not exists cooked_count int not null default 0,
+  add column if not exists last_cooked_at timestamptz;
 
 alter table public.item_aliases drop constraint if exists item_aliases_pkey;
 
@@ -226,6 +270,10 @@ create index if not exists purchases_household_item_idx  on public.purchases (ho
 create index if not exists purchases_household_store_idx on public.purchases (household_id, store, purchased_on desc);
 create index if not exists purchases_household_date_idx  on public.purchases (household_id, purchased_on desc);
 create index if not exists shopping_list_household_idx   on public.shopping_list (household_id, created_at);
+-- Two devices adding the same "finished" item at once: the second is ignored
+create index if not exists recipes_household_idx        on public.recipes (household_id, created_at desc);
+create index if not exists recipes_unsaved_age_idx      on public.recipes (created_at) where not saved;
+create unique index if not exists shopping_list_auto_key_idx on public.shopping_list (household_id, auto_key) where auto_key is not null;
 
 -- =====================================================================
 -- 5. Keep updated_at fresh
@@ -256,6 +304,7 @@ alter table public.purchases         enable row level security;
 alter table public.item_aliases      enable row level security;
 alter table public.applied_ops       enable row level security;
 alter table public.shopping_list     enable row level security;
+alter table public.recipes           enable row level security;
 
 -- Households and members are read-only here; changes go through the functions in section 9
 drop policy if exists "members read household" on public.households;
@@ -296,6 +345,11 @@ create policy "household shopping list" on public.shopping_list for all to authe
   using (household_id = (select public.my_household_id()))
   with check (household_id = (select public.my_household_id()));
 
+drop policy if exists "household recipes" on public.recipes;
+create policy "household recipes" on public.recipes for all to authenticated
+  using (household_id = (select public.my_household_id()))
+  with check (household_id = (select public.my_household_id()));
+
 drop policy if exists "own ops" on public.applied_ops;
 create policy "own ops" on public.applied_ops for all to authenticated
   using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
@@ -318,6 +372,12 @@ end $$;
 do $$
 begin
   alter publication supabase_realtime add table public.shopping_list;
+exception when duplicate_object then null;
+end $$;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.recipes;
 exception when duplicate_object then null;
 end $$;
 
@@ -353,6 +413,35 @@ begin
   update public.items
      set quantity = greatest(0, round(quantity + p_delta, 2))
    where id = p_item_id;
+end $$;
+
+-- "I cooked this" (p_delta = 1) and its undo (-1). Optionally saves / unsaves the recipe too.
+-- Each change has an id, so a retry after a dropped connection is applied once.
+create or replace function public.mark_recipe_cooked(p_op_id uuid, p_recipe uuid, p_delta int, p_saved boolean default null)
+returns void
+language plpgsql
+security invoker          -- runs as the caller, so Row Level Security still applies
+set search_path = public
+as $$
+begin
+  insert into public.applied_ops (op_id) values (p_op_id) on conflict (op_id) do nothing;
+  if not found then
+    return;
+  end if;
+
+  update public.recipes
+     set cooked_count   = greatest(0, cooked_count + p_delta),
+         last_cooked_at = case when p_delta > 0 then now()
+                               when cooked_count + p_delta <= 0 then null
+                               else last_cooked_at end,
+         saved          = coalesce(p_saved, saved),
+         saved_at       = case when p_saved is true  then coalesce(saved_at, now())
+                               when p_saved is false then null
+                               else saved_at end,
+         saved_by       = case when p_saved is true  then coalesce(saved_by, auth.uid())
+                               when p_saved is false then null
+                               else saved_by end
+   where id = p_recipe;
 end $$;
 
 create or replace function public.default_display_name() returns text
@@ -468,6 +557,7 @@ begin
   update receipts  set household_id = p_to where household_id = p_from;
   update purchases set household_id = p_to where household_id = p_from;
   update shopping_list set household_id = p_to where household_id = p_from;
+  update recipes set household_id = p_to where household_id = p_from;
 
   insert into item_aliases (household_id, raw_text, user_id, name, category, location, updated_at)
   select p_to, raw_text, user_id, name, category, location, updated_at
@@ -594,12 +684,103 @@ language sql security definer set search_path = public as $$
   update household_members set display_name = nullif(left(btrim(p_name), 40), '') where user_id = auth.uid();
 $$;
 
+-- How fast each item gets used: median gap between purchases on different days (last 9 purchases).
+-- Needs 2+ gaps (3 purchases); until then usage_days stays null and nothing is predicted.
+create or replace function public.refresh_item_usage(p_item uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_median numeric;
+  v_gaps   int;
+  v_days   numeric;
+begin
+  if p_item is null then return; end if;
+
+  with d as (
+    select distinct purchased_on from purchases
+     where item_id = p_item
+     order by purchased_on desc
+     limit 9
+  ), g as (
+    select purchased_on - lag(purchased_on) over (order by purchased_on) as gap from d
+  )
+  select percentile_cont(0.5) within group (order by gap), count(gap)
+    into v_median, v_gaps
+    from g where gap > 0;
+
+  v_gaps := coalesce(v_gaps, 0);
+  v_days := case when v_gaps >= 2 then least(365, greatest(1, round(v_median, 1))) end;
+
+  update items
+     set usage_days = v_days, usage_samples = v_gaps
+   where id = p_item
+     and (usage_days is distinct from v_days or usage_samples is distinct from v_gaps);
+end $$;
+
+create or replace function public.purchases_usage_trigger() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'DELETE' then
+    perform public.refresh_item_usage(old.item_id);
+  else
+    perform public.refresh_item_usage(new.item_id);
+    if tg_op = 'UPDATE' and old.item_id is distinct from new.item_id then
+      perform public.refresh_item_usage(old.item_id);
+    end if;
+  end if;
+  return null;
+end $$;
+
+drop trigger if exists purchases_usage on public.purchases;
+create trigger purchases_usage
+  after insert or delete or update of item_id, purchased_on on public.purchases
+  for each row execute function public.purchases_usage_trigger();
+
+-- Learn from the history you already have
+do $$
+declare r record;
+begin
+  for r in select distinct item_id from public.purchases where item_id is not null loop
+    perform public.refresh_item_usage(r.item_id);
+  end loop;
+end $$;
+
+-- Deletes recipe ideas that weren't saved, 8 weeks after they were suggested. Returns how many.
+create or replace function public.purge_old_recipes() returns int
+language sql security definer set search_path = public as $$
+  with gone as (
+    delete from recipes where not saved and created_at < now() - interval '56 days' returning 1
+  )
+  select count(*)::int from gone
+$$;
+
+-- Run it every night at 3:17 (UTC) with pg_cron, if your project has it.
+-- Without pg_cron nothing breaks: the app also runs the cleanup whenever new ideas are requested,
+-- and never shows expired ideas.
+do $$
+begin
+  create extension if not exists pg_cron;
+exception when others then
+  raise notice 'pg_cron is not available (%). Old recipe ideas will be cleaned up by the app instead.', sqlerrm;
+end $$;
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname in ('pantrio-purge-recipes', 'pantrypal-purge-recipes'); -- old name too
+    perform cron.schedule('pantrio-purge-recipes', '17 3 * * *', 'select public.purge_old_recipes()');
+  end if;
+exception when others then
+  raise notice 'Could not schedule the recipe clean-up (%). The app will clean up instead.', sqlerrm;
+end $$;
+
 -- =====================================================================
 -- 10. Who can call what
 -- =====================================================================
 revoke all on function public.move_household_data(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.promote_next_owner(uuid)        from public, anon, authenticated;
 revoke all on function public.new_invite_code()               from public, anon, authenticated;
+revoke all on function public.refresh_item_usage(uuid)        from public, anon, authenticated;
+revoke all on function public.purchases_usage_trigger()       from public, anon, authenticated;
 
 revoke all on function public.my_household_id()                     from public, anon;
 revoke all on function public.normalize_invite_code(text)           from public, anon;
@@ -613,6 +794,8 @@ revoke all on function public.remove_member(uuid)                   from public,
 revoke all on function public.rename_household(text)                from public, anon;
 revoke all on function public.reset_invite_code()                   from public, anon;
 revoke all on function public.set_display_name(text)                from public, anon;
+revoke all on function public.purge_old_recipes()                   from public, anon;
+revoke all on function public.mark_recipe_cooked(uuid, uuid, int, boolean) from public, anon;
 revoke all on function public.apply_quantity_delta(uuid, uuid, numeric) from public, anon;
 
 grant execute on function public.my_household_id()                     to authenticated;
@@ -627,6 +810,8 @@ grant execute on function public.remove_member(uuid)                   to authen
 grant execute on function public.rename_household(text)                to authenticated;
 grant execute on function public.reset_invite_code()                   to authenticated;
 grant execute on function public.set_display_name(text)                to authenticated;
+grant execute on function public.purge_old_recipes()                   to authenticated;
+grant execute on function public.mark_recipe_cooked(uuid, uuid, int, boolean) to authenticated;
 grant execute on function public.apply_quantity_delta(uuid, uuid, numeric) to authenticated;
 
 -- Optional housekeeping (run occasionally, or schedule with pg_cron):

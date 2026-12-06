@@ -70,7 +70,7 @@ export function LoginScreen() {
         {!online && (
           <p className="mt-6 flex items-start gap-2 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
             <WifiOff className="mt-0.5 size-4 shrink-0" />
-            Signing in needs internet. Once you&apos;re signed in, PantryPal keeps working offline.
+            Signing in needs internet. Once you&apos;re signed in, Pantrio keeps working offline.
           </p>
         )}
 

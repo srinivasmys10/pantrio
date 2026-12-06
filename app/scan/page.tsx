@@ -26,10 +26,11 @@ import { compressImage } from "@/lib/image";
 import { saveAliases, useInventory, useItems } from "@/lib/inventory";
 import { useOnline } from "@/lib/offline";
 import { useShoppingActions } from "@/lib/shopping";
+import { trackingOf } from "@/lib/stock";
 import { enqueueReceipt, loadQueuedReceipt, removeQueuedReceipt } from "@/lib/receipt-queue";
 import { ScanError, scanReceipt, splitResult, toReviewRows, type ReceiptMeta, type ReviewRow } from "@/lib/scan";
 import { supabase } from "@/lib/supabase";
-import { CATEGORIES, LOCATIONS, LOCATION_LABEL, type StorageLocation } from "@/lib/types";
+import { CATEGORIES, LOCATIONS, LOCATION_LABEL, type Item, type StorageLocation } from "@/lib/types";
 import { cn, emojiFor, formatMoney, formatQty, mergeKey, todayISO } from "@/lib/utils";
 
 type Stage = "pick" | "reading" | "review";
@@ -393,7 +394,7 @@ function ScanScreen() {
                       <span className="max-w-full truncate font-mono text-zinc-400">{r.raw_text}</span>
                       <MiniSelect value={r.location} onChange={(v) => patch(r.key, { location: v as StorageLocation })} options={LOCATIONS.map((l) => [l, LOCATION_LABEL[l]])} />
                       <MiniSelect value={r.category} onChange={(v) => patch(r.key, { category: v })} options={CATEGORIES.map((c) => [c, c])} />
-                      {have && Number(have.quantity) > 0 && <Badge tone="emerald">Have {formatQty(have.quantity)}, will top up</Badge>}
+                      {have && <Badge tone="emerald">{restockText(have)}</Badge>}
                       <MoneyInput size="sm" className="ml-auto" label={`Price paid for ${r.name}`} value={r.price} onChange={(v) => patch(r.key, { price: v })} />
                     </div>
                   </li>
@@ -457,4 +458,17 @@ function uploadReceiptPhoto(userId: string, receiptId: string, blob: Blob) {
     .from("receipts")
     .upload(path, blob, { contentType: "image/jpeg" })
     .then(({ error }) => (error ? undefined : supabase.from("receipts").update({ image_path: path }).eq("id", receiptId)));
+}
+
+/** What adding this line will do to the item you already have. */
+function restockText(have: Item) {
+  const qty = Number(have.quantity) || 0;
+  switch (trackingOf(have)) {
+    case "perishable":
+      return qty > 0 ? "Replaces the one at home" : "Back in stock";
+    case "staple":
+      return "Refills to Full";
+    default:
+      return qty > 0 ? `Have ${formatQty(qty)}, will top up` : "Back in stock";
+  }
 }

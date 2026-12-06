@@ -1,4 +1,4 @@
-# 🧺 PantryPal: grocery inventory
+# 🧺 Pantrio: grocery inventory
 
 Know what groceries you have at home, even from the store aisle.
 You can scan a receipt, add items by hand, and check "Do I have eggs?" in a second, on your laptop or phone.
@@ -9,15 +9,18 @@ You can scan a receipt, add items by hand, and check "Do I have eggs?" in a seco
 
 ## Upgrading from an earlier download (do this first)
 
+> **The app was renamed from PantryPal to Pantrio.** The zip now unzips to a `pantrio/` folder. Copy your `.env.local` across from the old folder.
+> Anything saved on your devices under the old name (unsynced changes, offline receipt photos, settings) is moved over automatically the first time Pantrio opens. Your Supabase data is not affected.
+
 1. **Replace your old folder** with this zip (keep your `.env.local`). Then run `npm install`.
-2. In Supabase **SQL Editor**, run the whole **`supabase/schema.sql`** (safe to re-run). It adds households, the shared shopping list and spending fields.
+2. In Supabase **SQL Editor**, run the whole **`supabase/schema.sql`** (safe to re-run). It adds households, the shared shopping list, spending fields and usage learning. It also learns from the purchase history you already have.
 3. Then run **`supabase/one-time-fixes.sql`** once. It fixes receipt dates read as month-first (e.g. 5 Dec saved as 12 May) and removes estimated use-by dates.
 4. **Clear the old cached app.** In Chrome, open DevTools → Application → Storage → **Clear site data**, then reload. Or press Cmd/Ctrl + Shift + R.
    An earlier production build (`npm start`) installs an offline copy that could keep showing the old app on localhost. This version stops that from happening again.
 
 ## Quick start: test locally
 
-1. Unzip, then `cd pantrypal`
+1. Unzip, then `cd pantrio`
 2. Create a free Supabase project and run **all of** `supabase/schema.sql` in its SQL Editor (safe to re-run).
 3. Supabase → Authentication → Providers → Email → turn off **Confirm email** (easiest for local testing).
 4. `cp .env.example .env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `GEMINI_API_KEY` (and `NEXT_PUBLIC_CURRENCY` if not AUD).
@@ -49,6 +52,10 @@ Requires Node.js 18.18 or newer (20+ recommended).
 | Sync status pill (Offline · N to sync / Syncing… ), hidden when all is synced | `components/sync-status.tsx` |
 | **Store & price (optional)** on every item, filled in automatically from receipts | `components/item-dialog.tsx`, `app/scan/page.tsx` |
 | **Purchase history** per item: last paid, lowest (and where), average, % change, price trend | `components/price-history.tsx`, `lib/purchases.ts` |
+| **No deleting needed:** fresh items are replaced when you rebuy, staples track Full / Half / Low, usage is learned from your history, and "probably finished" items go on the list | `lib/stock.ts`, `components/auto-shopping-list.tsx` |
+| **Recipe ideas:** AI recipes built around fresh food you bought recently and staples you still have; shows what's at home vs. to buy; adds missing ingredients to the list; saved forever or auto-deleted after 8 weeks | `app/recipes/page.tsx`, `app/api/recipes/route.ts`, `lib/recipes*.ts` |
+| **I cooked this:** confirm what's left of each ingredient (estimated from the recipe amounts), update the kitchen in one tap, with Undo | `components/cook-panel.tsx`, `lib/cooking.ts` |
+| **Quick check:** swipe through the few items Pantrio isn't sure about | `app/check-in/page.tsx` |
 | **Shared shopping list:** add anything, tick off in the store, "running low" suggestions, cleared automatically by receipt scans | `app/shopping/page.tsx`, `lib/shopping.ts` |
 | **Spending & prices dashboard:** totals, trips, monthly chart, by store / category / person, price history for every item | `app/spending/page.tsx`, `lib/spending.ts` |
 | **Offline receipt queue:** snap receipts with no signal; they're scanned automatically when you're back online, then wait for your review | `lib/receipt-queue.ts`, `components/receipt-queue-list.tsx` |
@@ -105,7 +112,7 @@ npm run dev                    # http://localhost:3000
    - Each result becomes **Ready to review**: a toast with a Review button, a banner on the Inventory screen, and a list on the Scan screen. Nothing is added to your inventory until you confirm it.
    - Retries: connection problems wait for the connection and don't count as failures. A busy AI is retried with backoff, up to 6 times. An unreadable photo is tried twice, then marked *Couldn't read*, so you can retry or delete it.
    - The purchase date comes from the receipt, or from the day you took the photo if the receipt has no date. Use-by dates are calculated from that date.
-   - **Limitation:** web apps can't run in the background on iPhone, so queued photos are scanned the next time you open PantryPal with signal. On Android/Chrome it's the same, the app just needs to be open.
+   - **Limitation:** web apps can't run in the background on iPhone, so queued photos are scanned the next time you open Pantrio with signal. On Android/Chrome it's the same, the app just needs to be open.
 
 **Test it**
 The service worker only runs in production builds, so it never caches files while you're developing.
@@ -121,10 +128,74 @@ npm run build && npm start      # http://localhost:3000
 
 On a phone: open the deployed app once, add it to your home screen, turn on flight mode and open it.
 
+## Keeping the kitchen accurate (without deleting)
+
+Pantrio works out most of what you've used up and only asks when it isn't sure.
+
+**1. Each item has a "when you buy it again" setting** (in the item sheet; picked automatically from the category and size):
+
+| Setting | Examples | Buying again… | What you see |
+|---|---|---|---|
+| 🥛 **Fresh** | milk, bread, fruit, meat | **replaces** the old one (it's been used up) | count |
+| 🍚 **Staple** | rice, oil, flour, pasta (≥ 500 g / any kg or L) | refills to **Full** | **Full · Half · Low · Out** meter |
+| 📦 **Packs** | cans, toilet paper, snacks | **adds up** | count |
+
+**2. It learns how fast you use things:**
+- After 3 purchases on different days, the database works out the typical gap between purchases (median of the last 9) and saves it as `usage_days`.
+- **Fresh and packs:** about 10% after that gap, the item becomes **Probably finished** (shown faded with a badge).
+- **Staples:** the level drops over time, e.g. *Full 5 weeks ago · a pack usually lasts ~8 weeks* shows as *~Half*.
+- With less history, nothing is predicted. The item sheet shows what Pantrio has learned so far.
+
+**3. Probably finished, or marked out, goes on the shopping list automatically:**
+- These entries are tagged **Auto** on the list.
+- When someone confirms the item is back (receipt scan, "Still have it", or + from 0), the entry is taken off again.
+- If you remove an Auto entry yourself, Pantrio won't add that item again until you next buy it. It stays under *Running low at home*.
+
+**4. Quick check (swipe):**
+- When something might be finished, a banner on the Inventory screen offers a quick check.
+- Swipe **left = finished**, **right = still have**, or use the buttons. On a laptop: ← / → / ↓ skip / Backspace undo.
+- For staples you tap the level.
+- It also asks about things nobody has touched in a long time (3 weeks for fresh items, 2 months for others).
+- Maximum 12 cards. "Later" hides the banner for about a day.
+
+**5. "Do I have…?"** gives an honest *Probably not: bought 6 days ago, usually lasts ~5 days*, with one-tap **Still have it** / **Add to list**.
+
+## Recipe ideas
+
+The **Recipes** tab (a chef's hat; on phones it's in the bottom bar, and scanning has moved into the **+** button):
+- **What it's based on:**
+  - Fresh food bought in the last 10 days. If there isn't any, whatever fresh food is still at home.
+  - Staples with something left (Full / Half / Low).
+  - Other things in your kitchen.
+  - Finished or "probably finished" items are never used. The screen shows exactly which items the ideas are built from.
+- **Dynamic:** when new fresh food arrives (a receipt scan, or an item added by hand), opening Recipes gets new ideas automatically. This happens at most twice a day per device, to save AI quota. **New ideas** gets more at any time. Options: *30 min or less*, *Vegetarian*, *Nothing to buy*.
+- **Ingredients are checked against your real kitchen, live:**
+  - ✓ **At home**, and where it is.
+  - **!** **To buy**, highlighted. This includes things that were at home when the idea was suggested but are finished now.
+  - **Basics** (water, salt, pepper, oil) are assumed, with an optional **+**.
+  - The server matches every ingredient to your actual items. The AI can't claim you have something you don't.
+- **Shopping list:** **Add N missing items to shopping list**, or **+ List** per ingredient. Entries show *For Thai chicken curry*, and nothing is added twice.
+- **Stored in the database** (`recipes` table, shared with your household, live-synced, also viewable offline).
+  - **Save** (bookmark) keeps a recipe forever.
+  - Unsaved ideas are **deleted 8 weeks after they were suggested**. A nightly `pg_cron` job does this (set up by `schema.sql` when pg_cron is available), and the app also cleans up whenever new ideas are requested. Expired ideas are never shown.
+- **I cooked this** (on every recipe):
+  - Pantrio estimates what's left of each kitchen ingredient by comparing the recipe amount with what you had. For example, *300 g* of *0.72 kg* zucchini leaves 0.42 kg, and *3 eggs* from a 12-pack leaves some. *1 cup* from 2 L of milk counts as some left.
+  - Each row is **Used up · Some left · Didn't use**, with a stepper for how much is left, or Full / Half / Low for staples. Optional garnishes default to *Didn't use*.
+  - **Update kitchen** applies everything at once:
+    - Used-up items go on the shopping list automatically.
+    - "Some left" also counts as a check, so they won't be asked about in the quick check soon.
+    - The recipe gets **Cooked N×**, and is saved if you leave "Save this recipe" ticked.
+  - **Undo** puts everything back. It works offline (synced later) and uses the same idempotent sync as the rest of the app.
+- An Inventory banner, *What can I cook?*, appears when you've bought fresh food. ✕ hides it until the next fresh food arrives.
+
 ## Shopping list
 
 - **Add anything:** type in the box (it suggests items from your kitchen). You can also tap **Add to list** on an item, or from the "Do I have…?" answer when you've run out or don't have it.
 - **In the store:** tap an item to tick it off. Ticked items move to **In your trolley**.
+- **Removing:**
+  - Tap the 🗑 on any row, or **swipe left** on a phone.
+  - **Clear list** removes everything.
+  - Every removal has **Undo**.
 - **Done shopping:**
   - **Scan receipt** (recommended) restocks your kitchen, records prices, and removes what you bought from the list. "Milk" on the list matches "Full Cream Milk" on the receipt.
   - **Restock without receipt** adds the ticked items to your kitchen without prices.
@@ -145,7 +216,7 @@ The **Spending** tab uses your purchase history (scanned receipts and prices ent
 
 ## Dates & use-by
 
-- Receipts don't print use-by dates, so **PantryPal no longer guesses them**. Set **Use by** on an item yourself if you want "Expiring soon" reminders.
+- Receipts don't print use-by dates, so **Pantrio no longer guesses them**. Set **Use by** on an item yourself if you want "Expiring soon" reminders.
 - **Purchase date:**
   - The AI copies the date exactly as printed, and the app reads it the local way (05/12/2026 = 5 Dec in Australia).
   - If the reading is in the future or implausibly old, it's thrown away and the day you took the photo is used instead.
@@ -197,6 +268,8 @@ Everyone in a household shares **one inventory, shopping list, purchase history 
 | No Household / Spending tabs, or old screens | You're seeing an old cached copy or an old download. See *Upgrading* above: replace the folder, then clear site data. |
 | "…needs a database update" on a screen | Run `supabase/schema.sql` again in the SQL Editor and check it ends with "Success". |
 | Expiry or purchase dates ~6 months off | Run `supabase/one-time-fixes.sql` once. |
+| Recipes says "needs a database update" | Run `supabase/schema.sql` again. |
+| Want to check the 8-week cleanup is scheduled | In the SQL editor: `select * from cron.job where jobname = 'pantrio-purge-recipes';`. If pg_cron isn't available, enable it under Database → Extensions and re-run `schema.sql`; the app cleans up anyway. |
 | Shopping list is empty | It only shows what you add. Items you run out of appear under "Running low at home". |
 
 ## Project structure
@@ -208,6 +281,9 @@ app/
   household/page.tsx  Members, invite code, rename, leave
   join/page.tsx       Accept an invite (preview → bring items or start fresh → join)
   spending/page.tsx   Spending & prices dashboard
+  check-in/page.tsx   Quick check: swipe cards
+  recipes/page.tsx    Recipe ideas & saved recipes
+  api/recipes/route.ts  Server-only: builds the prompt from your kitchen, calls Gemini, validates, stores
   api/scan/route.ts   Server-only: verifies the user, calls Gemini, validates the output
   layout.tsx, manifest.ts, globals.css, icon.png, apple-icon.png
 components/           Price history, app shell (sidebar / bottom tabs), item card, item sheet, login, UI primitives
@@ -220,6 +296,11 @@ lib/
   purchases.ts        Purchase history query (+ pending offline entries) and price stats
   household.ts        Household data, invites, join/leave/remove actions
   shopping.ts         Shared shopping list (offline-first) and actions
+  stock.ts            Fresh / staple / packs, levels, "probably finished" predictions, quick-check rules
+  recipes-core.ts     Picks the ingredients ideas are based on (shared by server and app)
+  recipes.ts          Recipes data, save/delete, cooked count, live "at home / to buy" matching
+  cooking.ts          "I cooked this": reads recipe amounts (g, ml, cups, cans…) and estimates what's left
+  rename-migration.ts One-time move of on-device data saved under the old name (PantryPal)
   spending.ts         Periods, purchase totals and the 24-month purchase query
   receipt-date.ts     Safe reading of receipt dates (DD/MM vs MM/DD, plausibility)
   types.ts, utils.ts  Types, search stemming, expiry and emoji helpers
@@ -241,6 +322,11 @@ supabase/one-time-fixes.sql  Run once: fixes month-first receipt dates, removes 
 - [ ] Optional "auto-add" for trusted stores (skip the review step)
 - [x] Spending dashboard
 - [x] Shared shopping list
+- [x] Automatic "probably finished" + quick check
+- [x] Recipe ideas from fresh food & staples
+- [x] "I cooked this": update the kitchen from a recipe in one tap
+- [ ] Push notification for the quick check ("Still have milk?" from the lock screen)
+- [ ] Voice shortcut: "Hey Siri, we're out of milk"
 - [ ] Barcode scanning (`@zxing/browser`) to add an item in one tap
 - [ ] Expiry reminders (Supabase cron + web push)
 - [x] Household sharing (invite codes, shared inventory, roles)

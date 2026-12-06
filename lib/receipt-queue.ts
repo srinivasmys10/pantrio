@@ -9,7 +9,7 @@
  *
  * Runs while the app is open: on start-up, when the connection comes back, and when you return
  * to the app. (iPhones don't let web apps run in the background, so a photo taken offline is
- * scanned the next time you open PantryPal with signal.)
+ * scanned the next time you open Pantrio with signal.)
  */
 
 import { useSyncExternalStore } from "react";
@@ -66,7 +66,7 @@ const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
 const channel =
-  typeof window !== "undefined" && "BroadcastChannel" in window ? new BroadcastChannel("pantrypal-scans") : null;
+  typeof window !== "undefined" && "BroadcastChannel" in window ? new BroadcastChannel("pantrio-scans") : null;
 channel?.addEventListener("message", () => void refresh());
 
 async function refresh() {
@@ -217,7 +217,7 @@ async function processQueue() {
   try {
     // Only one open tab processes the queue at a time.
     if (navigator.locks) {
-      await navigator.locks.request("pantrypal-receipt-queue", { ifAvailable: true }, async (lock) => {
+      await navigator.locks.request("pantrio-receipt-queue", { ifAvailable: true }, async (lock) => {
         if (lock) await run();
       });
     } else {

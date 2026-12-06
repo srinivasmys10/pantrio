@@ -6,7 +6,7 @@ export function Logo({ className, compact = false }: { className?: string; compa
       <span className="grid size-9 place-items-center rounded-xl bg-linear-to-br from-emerald-400 to-emerald-600 text-lg shadow-lg shadow-emerald-500/30">
         🧺
       </span>
-      {!compact && <span className="text-lg font-semibold tracking-tight">PantryPal</span>}
+      {!compact && <span className="text-lg font-semibold tracking-tight">Pantrio</span>}
     </div>
   );
 }

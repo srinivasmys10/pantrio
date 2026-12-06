@@ -26,7 +26,7 @@ export function SyncStatus({ className }: { className?: string }) {
     ? {
         icon: CloudOff,
         text: waiting ? `Offline · ${waiting}` : "Offline",
-        hint: "You can keep using PantryPal. Changes and receipt photos are saved on this device and sync when you're back online.",
+        hint: "You can keep using Pantrio. Changes and receipt photos are saved on this device and sync when you're back online.",
         tone: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300",
       }
     : syncing || scanning

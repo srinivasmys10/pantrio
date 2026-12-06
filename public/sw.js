@@ -1,4 +1,4 @@
-/* PantryPal service worker: lets the app open and work with no signal.
+/* Pantrio service worker: lets the app open and work with no signal.
  *
  *  - Pages:        network first (3 s timeout), falls back to the cached copy
  *  - JS/CSS/fonts: cache first (/_next/static files are content-hashed, so they never go stale)
@@ -12,14 +12,14 @@
  *
  * Bump VERSION when you change this file's caching logic; old caches are deleted.
  */
-const VERSION = "v2";
+const VERSION = "v4";
 const LOCAL = ["localhost", "127.0.0.1", "[::1]"].includes(self.location.hostname);
 const PAGES_CACHE = `pp-pages-${VERSION}`;
 const ASSET_CACHE = `pp-assets-${VERSION}`;
 const STATIC_CACHE = "pp-static";
 const KEEP = [PAGES_CACHE, ASSET_CACHE, STATIC_CACHE];
 
-const PAGES = ["/", "/scan", "/shopping", "/spending", "/household"];
+const PAGES = ["/", "/scan", "/shopping", "/recipes", "/spending", "/household", "/check-in"];
 const ASSETS = ["/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 const NETWORK_TIMEOUT_MS = 3000;
 const MAX_STATIC_ENTRIES = 400;
@@ -176,10 +176,10 @@ async function trim(cache, max) {
 function offlinePage() {
   return new Response(
     `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
-     <title>PantryPal: offline</title>
+     <title>Pantrio: offline</title>
      <body style="font-family:system-ui;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;color:#3f3f46">
        <div><div style="font-size:48px">🧺</div><h1 style="font-size:20px">You're offline</h1>
-       <p>Open PantryPal once while you're online and it will work offline from then on.</p></div>
+       <p>Open Pantrio once while you're online and it will work offline from then on.</p></div>
      </body>`,
     { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } },
   );
