@@ -25,7 +25,8 @@ export type Category = (typeof CATEGORIES)[number];
 
 export type Item = {
   id: string;
-  user_id: string;
+  household_id?: string; // filled in by the database
+  user_id: string | null; // who added it
   name: string;
   category: string;
   quantity: number;
@@ -67,9 +68,11 @@ export type NewItem = {
 /** One row of purchase history: every receipt line or manual add with its store and price. */
 export type Purchase = {
   id: string;
-  user_id: string;
+  household_id?: string;
+  user_id: string | null; // who bought it
   item_id: string | null;
   item_name: string;
+  category: string | null; // copied from the item, for the spending dashboard
   store: string | null;
   quantity: number;
   unit: string | null;
@@ -88,7 +91,6 @@ export type ScannedItem = {
   price: number | null;
   category: string;
   location: StorageLocation;
-  shelf_life_days: number | null;
 };
 
 export type ScanResult = {
@@ -96,4 +98,17 @@ export type ScanResult = {
   date: string | null;
   total: number | null;
   items: ScannedItem[];
+};
+
+/** One line on the shared shopping list. */
+export type ListEntry = {
+  id: string;
+  household_id?: string;
+  added_by: string | null;
+  item_id: string | null; // linked inventory item, if any
+  name: string;
+  quantity: number;
+  note: string | null;
+  checked: boolean; // ticked off / in the trolley
+  created_at: string;
 };

@@ -9,6 +9,7 @@ import { supabase } from "./supabase";
 import type { Purchase } from "./types";
 
 const cacheKey = (uid: string, itemId: string) => `pantrypal:purchases:${uid}:${itemId}`;
+const EMPTY: Purchase[] = [];
 
 function readCache(uid: string, itemId: string): Purchase[] | undefined {
   try {
@@ -25,41 +26,42 @@ function writeCache(uid: string, itemId: string, rows: Purchase[]) {
   } catch {}
 }
 
-const newestFirst = (a: Purchase, b: Purchase) =>
+export const newestFirst = (a: Purchase, b: Purchase) =>
   b.purchased_on.localeCompare(a.purchased_on) || b.created_at.localeCompare(a.created_at);
 
 /** Purchase history for one item: server rows (cached for offline) plus anything not synced yet. */
-export function usePurchases(itemId: string) {
+export function usePurchases(itemId: string | null) {
   const uid = useAuth().user?.id;
   const ops = useOutbox(uid);
 
   const query = useQuery({
-    queryKey: [...PURCHASES_KEY, itemId],
-    enabled: !!uid,
+    queryKey: [...PURCHASES_KEY, itemId ?? "none"],
+    enabled: !!uid && !!itemId,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("purchases")
         .select("*")
-        .eq("item_id", itemId)
+        .eq("item_id", itemId!)
         .order("purchased_on", { ascending: false })
         .order("created_at", { ascending: false })
         .limit(100);
       if (error) throw error;
-      writeCache(uid!, itemId, data as Purchase[]);
+      writeCache(uid!, itemId!, data as Purchase[]);
       return data as Purchase[];
     },
-    initialData: () => (uid ? readCache(uid, itemId) : undefined),
+    initialData: () => (uid && itemId ? readCache(uid, itemId) : undefined),
     initialDataUpdatedAt: 0,
   });
 
   const purchases = useMemo(() => {
+    if (!itemId) return EMPTY;
     const synced = query.data ?? [];
     const ids = new Set(synced.map((p) => p.id));
     const pending = ops.flatMap((o) => (o.kind === "purchase" && o.itemId === itemId && !ids.has(o.row.id) ? [o.row] : []));
     return [...pending, ...synced].sort(newestFirst);
   }, [query.data, ops, itemId]);
 
-  return { purchases, loading: query.isPending && purchases.length === 0 };
+  return { purchases, loading: !!itemId && query.isPending && purchases.length === 0 };
 }
 
 export type PriceStats = {

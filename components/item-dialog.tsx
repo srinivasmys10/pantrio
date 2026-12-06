@@ -2,22 +2,26 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Minus, Plus, Trash2, X } from "lucide-react";
+import { Check, Minus, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useInventory, useItems } from "@/lib/inventory";
+import { usePurchases } from "@/lib/purchases";
+import { isOnList, useShoppingActions, useShoppingList } from "@/lib/shopping";
 import { CATEGORIES, LOCATIONS, LOCATION_LABEL, type Item, type NewItem, type StorageLocation } from "@/lib/types";
 import { cn, emojiFor } from "@/lib/utils";
 import { LOCATION_UI } from "./location-ui";
 import { PriceHistory } from "./price-history";
 import { Button, Input, Label, MoneyInput, Select } from "./ui";
 
-type OpenItem = (item?: Item, preset?: Partial<NewItem>) => void;
+type Tab = "details" | "history";
+/** Open the add/edit sheet. Pass `{ tab: "history" }` to jump straight to price history. */
+type OpenItem = (item?: Item, preset?: Partial<NewItem>, opts?: { tab?: Tab }) => void;
 const ItemDialogContext = createContext<{ openItem: OpenItem }>({ openItem: () => {} });
 export const useItemDialog = () => useContext(ItemDialogContext);
 
 export function ItemDialogProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<{ open: boolean; item?: Item; preset?: Partial<NewItem> }>({ open: false });
-  const openItem = useCallback<OpenItem>((item, preset) => setState({ open: true, item, preset }), []);
+  const [state, setState] = useState<{ open: boolean; item?: Item; preset?: Partial<NewItem>; tab?: Tab }>({ open: false });
+  const openItem = useCallback<OpenItem>((item, preset, opts) => setState({ open: true, item, preset, tab: opts?.tab }), []);
   const value = useMemo(() => ({ openItem }), [openItem]);
 
   return (
@@ -29,6 +33,7 @@ export function ItemDialogProvider({ children }: { children: ReactNode }) {
             key={state.item?.id ?? "new"}
             item={state.item}
             preset={state.preset}
+            initialTab={state.tab ?? "details"}
             onClose={() => setState({ open: false })}
           />
         )}
@@ -39,8 +44,23 @@ export function ItemDialogProvider({ children }: { children: ReactNode }) {
 
 const Optional = () => <span className="font-normal normal-case tracking-normal text-zinc-400">(optional)</span>;
 
-function ItemDialog({ item, preset, onClose }: { item?: Item; preset?: Partial<NewItem>; onClose: () => void }) {
+function ItemDialog({
+  item,
+  preset,
+  initialTab,
+  onClose,
+}: {
+  item?: Item;
+  preset?: Partial<NewItem>;
+  initialTab: Tab;
+  onClose: () => void;
+}) {
   const inv = useInventory();
+  const [tab, setTab] = useState<Tab>(item ? initialTab : "details");
+  const { purchases } = usePurchases(item?.id ?? null);
+  const { data: list = [] } = useShoppingList();
+  const shopping = useShoppingActions();
+  const onList = !!item && isOnList(list, item.name);
   const { data: items = [] } = useItems();
   const stores = useMemo(
     () => [...new Set(items.map((i) => i.last_store).filter((s): s is string => !!s))].sort(),
@@ -95,6 +115,12 @@ function ItemDialog({ item, preset, onClose }: { item?: Item; preset?: Partial<N
     onClose();
   }
 
+  function addToList() {
+    if (!item) return;
+    shopping.add(item.name, { item });
+    toast.success(`${item.name} added to your shopping list`);
+  }
+
   function remove() {
     if (!item) return;
     inv.remove(item.id);
@@ -124,12 +150,49 @@ function ItemDialog({ item, preset, onClose }: { item?: Item; preset?: Partial<N
           <span className="grid size-12 place-items-center rounded-2xl bg-zinc-100 text-2xl dark:bg-zinc-800">
             {emojiFor(form.name, form.category)}
           </span>
-          <h2 className="flex-1 text-lg font-semibold">{item ? "Edit item" : "Add item"}</h2>
+          <h2 className="flex-1 truncate text-lg font-semibold">{item ? item.name || "Edit item" : "Add item"}</h2>
+          {item && (
+            <Button variant="secondary" size="sm" onClick={addToList} disabled={onList} aria-label={onList ? "On your shopping list" : "Add to shopping list"}>
+              {onList ? <Check className="size-4 text-emerald-600" /> : <ShoppingCart className="size-4" />}
+              <span className="hidden sm:inline">{onList ? "On your list" : "Add to list"}</span>
+            </Button>
+          )}
           <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}>
             <X className="size-5" />
           </Button>
         </div>
 
+        {item && (
+          <div role="tablist" className="mt-4 grid grid-cols-2 rounded-xl bg-zinc-100 p-1 text-sm font-medium dark:bg-zinc-800">
+            {(["details", "history"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={tab === t}
+                onClick={() => setTab(t)}
+                className={cn(
+                  "rounded-lg py-2 transition",
+                  tab === t ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100" : "text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300",
+                )}
+              >
+                {t === "details" ? "Details" : `Price history${purchases.length ? ` (${purchases.length})` : ""}`}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {tab === "history" && item ? (
+          <>
+            <PriceHistory item={item} bare />
+            <div className="mt-6 flex justify-end">
+              <Button variant="secondary" onClick={onClose}>
+                Close
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
         <div className="mt-5 space-y-4">
           <div>
             <Label htmlFor="name">Name</Label>
@@ -234,8 +297,6 @@ function ItemDialog({ item, preset, onClose }: { item?: Item; preset?: Partial<N
           </div>
         </div>
 
-        {item && <PriceHistory item={item} />}
-
         <div className="mt-6 flex items-center gap-2">
           {item && (
             <Button variant="danger" onClick={remove}>
@@ -248,6 +309,8 @@ function ItemDialog({ item, preset, onClose }: { item?: Item; preset?: Partial<N
           </Button>
           <Button type="submit">{item ? "Save" : "Add item"}</Button>
         </div>
+          </>
+        )}
       </motion.form>
     </motion.div>
   );

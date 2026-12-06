@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
+import { orderForLocale, parseReceiptDate, type DateOrder } from "@/lib/receipt-date";
 import { CATEGORIES, LOCATIONS, type ScanResult, type StorageLocation } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -13,7 +14,7 @@ const responseSchema: Schema = {
   type: Type.OBJECT,
   properties: {
     store: { type: Type.STRING, nullable: true },
-    date: { type: Type.STRING, nullable: true, description: "Purchase date as YYYY-MM-DD" },
+    date_text: { type: Type.STRING, nullable: true, description: "Purchase date exactly as printed" },
     total: { type: Type.NUMBER, nullable: true },
     items: {
       type: Type.ARRAY,
@@ -27,7 +28,6 @@ const responseSchema: Schema = {
           price: { type: Type.NUMBER, nullable: true },
           category: { type: Type.STRING, enum: [...CATEGORIES] },
           location: { type: Type.STRING, enum: [...LOCATIONS] },
-          shelf_life_days: { type: Type.INTEGER, nullable: true },
         },
         required: ["raw_text", "name", "quantity", "category", "location"],
       },
@@ -37,7 +37,7 @@ const responseSchema: Schema = {
 };
 
 const PROMPT = `You are an expert at reading grocery receipts from any supermarket.
-Extract every purchased product line from this receipt image.
+Extract every purchased product line from this receipt image. Only report what is printed; never guess.
 
 Rules:
 - Skip anything that is not a product: subtotal, total, GST/VAT/tax, discounts, savings, rounding, loyalty points, bag fees, payment, card and change lines.
@@ -51,8 +51,9 @@ Rules:
 - price: the total amount paid for that whole line (all packs, or the whole weight) after any line discount, or null.
 - category: the best fit from the allowed list.
 - location: where it is normally stored at home: "fridge", "freezer", "pantry" (also room-temperature fruit and veg, cleaning and personal care), or "other".
-- shelf_life_days: typical number of days it stays good once stored in that location (e.g. milk 7, bananas 5, frozen peas 180), or null for long-life items such as canned goods, rice, pasta, cleaning products.
-- store: the store's brand name in Title Case without branch numbers or addresses (e.g. "WOOLWORTHS METRO 1234 SYDNEY" -> "Woolworths"), or null. date: the purchase date as YYYY-MM-DD if visible. total: the final amount paid.
+- store: the store's brand name in Title Case without branch numbers or addresses (e.g. "WOOLWORTHS METRO 1234 SYDNEY" -> "Woolworths"), or null.
+- date_text: the purchase date copied EXACTLY as printed, character for character (e.g. "05/12/26", "5 Dec 2026", "2026-12-05"). Do not reformat it, do not reorder day and month, do not add a year. Use null if no date is printed or it is unreadable.
+- total: the final amount paid.
 If the image is not a receipt, return an empty items array.`;
 
 export async function POST(req: Request) {
@@ -72,6 +73,12 @@ export async function POST(req: Request) {
   const file = form?.get("image");
   if (!(file instanceof Blob)) return NextResponse.json({ error: "No image received" }, { status: 400 });
   if (file.size > MAX_BYTES) return NextResponse.json({ error: "Image is too large (max 6 MB)" }, { status: 413 });
+
+  // The phone's local date (the server runs in UTC) and language decide how "05/12" is read.
+  const todayField = str(form?.get("today"), 10);
+  const today = todayField && /^\d{4}-\d{2}-\d{2}$/.test(todayField) ? todayField : new Date().toISOString().slice(0, 10);
+  const envOrder = process.env.RECEIPT_DATE_ORDER?.toUpperCase();
+  const order: DateOrder = envOrder === "DMY" || envOrder === "MDY" ? envOrder : orderForLocale(str(form?.get("locale"), 35));
 
   const data = Buffer.from(await file.arrayBuffer()).toString("base64");
 
@@ -94,7 +101,7 @@ export async function POST(req: Request) {
       },
     });
     const parsed: unknown = JSON.parse(res.text ?? "{}");
-    return NextResponse.json(sanitize(parsed));
+    return NextResponse.json(sanitize(parsed, today, order));
   } catch (err) {
     console.error("scan failed", err);
     const status = (err as { status?: number } | null)?.status;
@@ -113,31 +120,29 @@ export async function POST(req: Request) {
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const str = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 
-function sanitize(input: unknown): ScanResult {
+function sanitize(input: unknown, today: string, order: DateOrder): ScanResult {
   const p = (input ?? {}) as Record<string, unknown>;
   const cats = new Set<string>(CATEGORIES);
   const locs = new Set<string>(LOCATIONS);
   const rawItems = Array.isArray(p.items) ? (p.items as Record<string, unknown>[]) : [];
-  const date = str(p.date, 10);
 
   return {
     store: str(p.store, 80),
-    date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
+    date: parseReceiptDate(p.date_text, { today, order }), // null when missing or implausible
     total: num(p.total),
     items: rawItems
       .filter((i) => str(i?.name, 120))
       .slice(0, 150)
       .map((i) => {
-        const shelf = num(i.shelf_life_days);
+        const price = num(i.price);
         return {
           raw_text: str(i.raw_text, 120) ?? str(i.name, 120)!,
           name: str(i.name, 120)!,
           quantity: Math.max(0.01, Math.round((num(i.quantity) ?? 1) * 100) / 100),
           unit: str(i.unit, 20),
-          price: num(i.price),
+          price: price !== null && price >= 0 ? price : null,
           category: cats.has(String(i.category)) ? String(i.category) : "Other",
           location: (locs.has(String(i.location)) ? String(i.location) : "pantry") as StorageLocation,
-          shelf_life_days: shelf !== null && shelf > 0 && shelf < 3650 ? Math.round(shelf) : null,
         };
       }),
   };

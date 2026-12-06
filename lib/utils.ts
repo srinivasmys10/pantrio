@@ -32,9 +32,11 @@ export function matchesQuery(text: string, query: string) {
   return terms.every((t) => hay.includes(t));
 }
 
+/** "Tomatoes", "tomato" and "TOMATO " all give the same key. */
+export const nameKey = (name: string) => normalize(name).split(" ").map(stem).join(" ");
+
 /** Two items are "the same thing" if their stemmed names and storage location match. */
-export const mergeKey = (name: string, location: string) =>
-  `${normalize(name).split(" ").map(stem).join(" ")}|${location}`;
+export const mergeKey = (name: string, location: string) => `${nameKey(name)}|${location}`;
 
 /* ---------- stock & expiry ---------- */
 
@@ -129,7 +131,7 @@ const KEYWORD_EMOJI: [RegExp, string][] = [
   [/tomato/, "🍅"], [/carrot/, "🥕"], [/potato/, "🥔"], [/onion/, "🧅"], [/garlic/, "🧄"],
   [/avocado/, "🥑"], [/lemon|lime/, "🍋"], [/orange|mandarin/, "🍊"], [/grape/, "🍇"],
   [/berr/, "🍓"], [/broccoli/, "🥦"], [/lettuce|spinach|salad|kale/, "🥬"], [/cucumber/, "🥒"],
-  [/capsicum|pepper/, "🫑"], [/mushroom/, "🍄"], [/corn/, "🌽"], [/coffee/, "☕"], [/\btea\b/, "🍵"],
+  [/zucchini|courgette/, "🥒"], [/capsicum|pepper/, "🫑"], [/mushroom/, "🍄"], [/corn/, "🌽"], [/coffee/, "☕"], [/\btea\b/, "🍵"],
   [/juice/, "🧃"], [/water/, "💧"], [/beer|wine/, "🍷"], [/chocolate/, "🍫"], [/ice cream/, "🍨"],
   [/yoghurt|yogurt/, "🥣"], [/cereal|oat/, "🥣"], [/honey/, "🍯"], [/oil/, "🫒"], [/salt/, "🧂"],
   [/biscuit|cookie/, "🍪"], [/chip|crisp/, "🥔"], [/toilet|tissue|paper towel/, "🧻"],

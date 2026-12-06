@@ -1,23 +1,34 @@
 "use client";
 
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast, Toaster } from "sonner";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { HOUSEHOLD_KEY, readPendingInvite, savePendingInvite, useHousehold } from "@/lib/household";
 import { ITEMS_KEY, PURCHASES_KEY } from "@/lib/inventory";
-import { startSync } from "@/lib/offline";
+import { forgetCachedItems, startSync } from "@/lib/offline";
+import { SHOPPING_KEY } from "@/lib/shopping";
 import { supabase } from "@/lib/supabase";
 import { AppShell } from "./app-shell";
 import { ItemDialogProvider } from "./item-dialog";
 import { LoginScreen } from "./login-screen";
-import { ReceiptQueueRunner } from "./receipt-queue-runner";
 import { Logo } from "./logo";
+import { ReceiptQueueRunner } from "./receipt-queue-runner";
 import { ServiceWorker } from "./service-worker";
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15_000 } } }),
   );
+
+  // Remember an invite link opened while signed out, so it survives signing up.
+  useEffect(() => {
+    if (window.location.pathname !== "/join") return;
+    const code = new URLSearchParams(window.location.search).get("code");
+    if (code) savePendingInvite(code);
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
@@ -38,32 +49,64 @@ function AuthGate({ children }: { children: ReactNode }) {
 
 function SignedIn({ uid, children }: { uid: string; children: ReactNode }) {
   const qc = useQueryClient();
+  const router = useRouter();
+  const pathname = usePathname();
+  const { data: household, isError } = useHousehold();
+  // Start syncing once we know the household (or the database hasn't been upgraded yet).
+  const ready = !!household || isError;
 
   // Background sync of changes made on this device (including while offline).
-  useEffect(
-    () =>
-      startSync(uid, {
-        onSynced: () => {
-          void qc.invalidateQueries({ queryKey: ITEMS_KEY });
-          void qc.invalidateQueries({ queryKey: PURCHASES_KEY });
-        },
-        onFailed: (message) => toast.error("One change couldn't be saved", { description: message }),
-      }),
-    [uid, qc],
-  );
+  useEffect(() => {
+    if (!ready) return;
+    return startSync(uid, {
+      onSynced: () => {
+        void qc.invalidateQueries({ queryKey: ITEMS_KEY });
+        void qc.invalidateQueries({ queryKey: PURCHASES_KEY });
+        void qc.invalidateQueries({ queryKey: SHOPPING_KEY });
+      },
+      onFailed: (message) => toast.error("One change couldn't be saved", { description: message }),
+    });
+  }, [uid, qc, ready]);
 
-  // Live sync: a change on your laptop shows up on your phone within a second.
+  // Household changed somewhere else (removed by the owner, joined on another device): reload everything.
+  const householdId = household?.id;
+  const lastHousehold = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!householdId) return;
+    if (lastHousehold.current && lastHousehold.current !== householdId) {
+      forgetCachedItems(uid);
+      void qc.invalidateQueries({ queryKey: ITEMS_KEY });
+      void qc.invalidateQueries({ queryKey: PURCHASES_KEY });
+      void qc.invalidateQueries({ queryKey: SHOPPING_KEY });
+    }
+    lastHousehold.current = householdId;
+  }, [householdId, uid, qc]);
+
+  // Live sync: a change by anyone in the household shows up everywhere within a second.
   useEffect(() => {
     const channel = supabase
-      .channel("items-sync")
+      .channel("household-sync")
       .on("postgres_changes", { event: "*", schema: "public", table: "items" }, () =>
         qc.invalidateQueries({ queryKey: ITEMS_KEY }),
+      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "shopping_list" }, () =>
+        qc.invalidateQueries({ queryKey: SHOPPING_KEY }),
+      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "household_members" }, () =>
+        qc.invalidateQueries({ queryKey: HOUSEHOLD_KEY }),
       )
       .subscribe();
     return () => {
       void supabase.removeChannel(channel);
     };
   }, [qc]);
+
+  // Signed up from an invite link: continue to the invite.
+  useEffect(() => {
+    if (pathname === "/join") return;
+    const code = readPendingInvite();
+    if (code) router.replace(`/join?code=${code}`);
+  }, [pathname, router]);
 
   return (
     <ItemDialogProvider>

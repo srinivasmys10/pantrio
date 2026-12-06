@@ -2,13 +2,16 @@
 
 import Link from "next/link";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Boxes, CircleAlert, CircleCheck, Clock, Plus, ScanLine, Search, ShoppingCart, X, type LucideIcon } from "lucide-react";
+import { Boxes, Check, CircleAlert, CircleCheck, Clock, Plus, ScanLine, Search, ShoppingCart, X, type LucideIcon } from "lucide-react";
+import { toast } from "sonner";
 import { ItemCard } from "@/components/item-card";
 import { useItemDialog } from "@/components/item-dialog";
 import { ReadyReceiptsBanner } from "@/components/receipt-queue-list";
 import { LOCATION_UI } from "@/components/location-ui";
 import { Button } from "@/components/ui";
+import { useHousehold } from "@/lib/household";
 import { useItems } from "@/lib/inventory";
+import { isOnList, useShoppingActions, useShoppingList } from "@/lib/shopping";
 import { LOCATIONS, LOCATION_LABEL, type Item, type StorageLocation } from "@/lib/types";
 import { cn, formatMoney, formatQty, isExpiringSoon, matchesQuery, stockStatus, titleCase } from "@/lib/utils";
 
@@ -35,6 +38,8 @@ const outLast = (a: Item, b: Item) => (Number(a.quantity) <= 0 ? 1 : 0) - (Numbe
 
 export default function InventoryPage() {
   const { data, isPending } = useItems();
+  const { data: household } = useHousehold();
+  const sharedWith = (household?.members.length ?? 1) - 1;
   const items = useMemo(() => data ?? [], [data]);
   const [query, setQuery] = useState("");
   const q = useDeferredValue(query);
@@ -80,9 +85,12 @@ export default function InventoryPage() {
   return (
     <div>
       <div className="pt-2 md:pt-0">
-        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Your kitchen</h1>
+        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
+          {sharedWith > 0 && household ? household.name : "Your kitchen"}
+        </h1>
         <p className="mt-1 text-sm text-zinc-500">
           {isPending ? "Loading…" : `${counts.inStock} items in stock`}
+          {sharedWith > 0 && ` · shared with ${sharedWith} ${sharedWith === 1 ? "person" : "people"}`}
         </p>
       </div>
 
@@ -213,12 +221,34 @@ function Answer({ query, items, onAdd }: { query: string; items: Item[]; onAdd: 
           {ranOut ? `${matches[0].name} is at 0. Worth buying.${lastPaid(matches[0])}` : `No “${query.trim()}” in your inventory.`}
         </p>
       </div>
-      {!ranOut && (
-        <Button size="sm" variant="secondary" onClick={() => onAdd(titleCase(query.trim()))}>
-          <Plus className="size-4" /> Add it
-        </Button>
-      )}
+      <div className="flex flex-wrap gap-2">
+        <AddToListButton name={ranOut ? matches[0].name : titleCase(query.trim())} item={ranOut ? matches[0] : null} />
+        {!ranOut && (
+          <Button size="sm" variant="secondary" onClick={() => onAdd(titleCase(query.trim()))}>
+            <Plus className="size-4" /> Add to kitchen
+          </Button>
+        )}
+      </div>
     </div>
+  );
+}
+
+function AddToListButton({ name, item }: { name: string; item: Item | null }) {
+  const { data: list = [] } = useShoppingList();
+  const shopping = useShoppingActions();
+  const onList = isOnList(list, name);
+  return (
+    <Button
+      size="sm"
+      disabled={onList}
+      onClick={() => {
+        shopping.add(name, { item });
+        toast.success(`${name} added to your shopping list`);
+      }}
+    >
+      {onList ? <Check className="size-4" /> : <ShoppingCart className="size-4" />}
+      {onList ? "On your list" : "Add to list"}
+    </Button>
   );
 }
 

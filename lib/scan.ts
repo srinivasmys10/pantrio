@@ -2,6 +2,7 @@
 
 import { aliasKey, loadAliases, type Alias } from "./inventory";
 import { supabase } from "./supabase";
+import { todayISO } from "./utils";
 import type { ScanResult, ScannedItem, StorageLocation } from "./types";
 
 export type ReviewRow = ScannedItem & { key: string; include: boolean };
@@ -27,7 +28,8 @@ export class ScanError extends Error {
 const TIMEOUT_MS = 45_000;
 
 /** Sends a (compressed) receipt photo to the AI and returns the items it found. */
-export async function scanReceipt(image: Blob): Promise<ScanResult> {
+/** `today` = the day the photo was taken, used to sanity-check the date printed on the receipt. */
+export async function scanReceipt(image: Blob, opts: { today?: string } = {}): Promise<ScanResult> {
   if (!navigator.onLine) throw new ScanError("offline", "You're offline");
 
   const { data } = await supabase.auth.getSession(); // refreshes an expired token when online
@@ -36,6 +38,8 @@ export async function scanReceipt(image: Blob): Promise<ScanResult> {
 
   const body = new FormData();
   body.append("image", image, "receipt.jpg");
+  body.append("today", opts.today ?? todayISO());
+  body.append("locale", navigator.language || "en-AU");
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
 

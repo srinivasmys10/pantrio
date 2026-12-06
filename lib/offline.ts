@@ -15,7 +15,7 @@
 
 import { useSyncExternalStore } from "react";
 import { supabase } from "./supabase";
-import type { Item, ItemFields, Purchase } from "./types";
+import type { Item, ItemFields, ListEntry, Purchase } from "./types";
 
 /* ---------------------------------------------------------------- online status */
 
@@ -34,6 +34,7 @@ export const useOnline = () =>
 /* ---------------------------------------------------------------- operations */
 
 export type ItemPatch = Partial<ItemFields>;
+export type ListPatch = Partial<Pick<ListEntry, "name" | "quantity" | "note" | "checked" | "item_id">>;
 
 export type Op = { id: string; attempted?: boolean } & (
   | { kind: "insert"; row: Item }
@@ -41,7 +42,24 @@ export type Op = { id: string; attempted?: boolean } & (
   | { kind: "delta"; itemId: string; delta: number }
   | { kind: "delete"; itemId: string }
   | { kind: "purchase"; itemId: string; row: Purchase } // purchase history entry
+  | { kind: "list_insert"; row: ListEntry } // shopping list
+  | { kind: "list_update"; entryId: string; patch: ListPatch }
+  | { kind: "list_delete"; entryId: string }
 );
+
+/** The item or shopping-list entry an operation is about. */
+function targetId(o: Op): string {
+  switch (o.kind) {
+    case "insert":
+    case "list_insert":
+      return o.row.id;
+    case "list_update":
+    case "list_delete":
+      return o.entryId;
+    default:
+      return o.itemId;
+  }
+}
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -125,9 +143,15 @@ export function enqueue(uid: string, op: Op) {
   }
 
   // Deleting something that never reached the server: just forget it.
-  if (op.kind === "delete" && ops.some((o) => o.kind === "insert" && o.row.id === op.itemId && !o.attempted)) {
-    writeOps(uid, ops.filter((o) => (o.kind === "insert" ? o.row.id : o.itemId) !== op.itemId));
-    return;
+  if (op.kind === "delete" || op.kind === "list_delete") {
+    const target = targetId(op);
+    const unsent = ops.some(
+      (o) => (o.kind === "insert" || o.kind === "list_insert") && o.row.id === target && !o.attempted,
+    );
+    if (unsent) {
+      writeOps(uid, ops.filter((o) => targetId(o) !== target));
+      return;
+    }
   }
 
   writeOps(uid, [...ops, op]);
@@ -156,13 +180,22 @@ export function writeBase(uid: string, items: Item[]) {
   } catch {}
 }
 
+/** Forgets everything this device stored for a user: pending changes, cached items, history, household. */
 export function clearLocal(uid: string) {
   try {
-    localStorage.removeItem(outboxKey(uid));
-    localStorage.removeItem(baseKey(uid));
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith("pantrypal:") && k.includes(uid))
+      .forEach((k) => localStorage.removeItem(k));
   } catch {}
   memory.delete(uid);
   emitOutbox();
+}
+
+/** Drops the cached item list only (after switching households). */
+export function forgetCachedItems(uid: string) {
+  try {
+    localStorage.removeItem(baseKey(uid));
+  } catch {}
 }
 
 // Keep several open tabs in step.
@@ -230,6 +263,15 @@ function request(op: Op): PromiseLike<Res> {
       const { created_at, ...row } = op.row;
       return supabase.from("purchases").insert(row);
     }
+    case "list_insert": {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { created_at, ...row } = op.row;
+      return supabase.from("shopping_list").insert(row);
+    }
+    case "list_update":
+      return supabase.from("shopping_list").update(op.patch).eq("id", op.entryId);
+    case "list_delete":
+      return supabase.from("shopping_list").delete().eq("id", op.entryId);
     default:
       throw new Error("Unknown operation");
   }
@@ -244,6 +286,13 @@ async function send(op: Op): Promise<SendResult> {
   }
   if (!res.error) return { status: "ok" };
   if (res.error.code === "23505") return { status: "ok" }; // insert already landed on an earlier attempt
+  if (res.error.code === "23502") {
+    // No household yet (e.g. just removed from one): create one, then try again.
+    try {
+      await supabase.rpc("ensure_household");
+    } catch {}
+    return { status: "retry" };
+  }
   const s = res.status;
   if (!navigator.onLine || s === 0 || s === 401 || s === 408 || s === 429 || s >= 500) return { status: "retry" };
   return { status: "failed", message: res.error.message };
@@ -299,6 +348,9 @@ async function flush() {
 export function requestSync() {
   void flush();
 }
+
+/** Sends pending changes now and waits until done. */
+export const syncNow = () => flush();
 
 /** Starts background syncing for a signed-in user. Returns a cleanup function. */
 export function startSync(uid: string, handlers: SyncHandlers) {

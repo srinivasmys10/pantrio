@@ -25,11 +25,12 @@ import { useAuth } from "@/lib/auth";
 import { compressImage } from "@/lib/image";
 import { saveAliases, useInventory, useItems } from "@/lib/inventory";
 import { useOnline } from "@/lib/offline";
+import { useShoppingActions } from "@/lib/shopping";
 import { enqueueReceipt, loadQueuedReceipt, removeQueuedReceipt } from "@/lib/receipt-queue";
 import { ScanError, scanReceipt, splitResult, toReviewRows, type ReceiptMeta, type ReviewRow } from "@/lib/scan";
 import { supabase } from "@/lib/supabase";
 import { CATEGORIES, LOCATIONS, LOCATION_LABEL, type StorageLocation } from "@/lib/types";
-import { addDays, cn, emojiFor, formatMoney, formatQty, mergeKey, todayISO } from "@/lib/utils";
+import { cn, emojiFor, formatMoney, formatQty, mergeKey, todayISO } from "@/lib/utils";
 
 type Stage = "pick" | "reading" | "review";
 
@@ -51,6 +52,7 @@ function ScanScreen() {
   const { user } = useAuth();
   const { data: items = [] } = useItems();
   const inv = useInventory();
+  const shopping = useShoppingActions();
   const online = useOnline();
   const { openItem } = useItemDialog();
 
@@ -185,7 +187,7 @@ function ScanScreen() {
           category: r.category,
           location: r.location,
           purchase_date: purchased,
-          expiry_date: r.shelf_life_days ? addDays(purchased, r.shelf_life_days) : null,
+          expiry_date: null, // use-by dates aren't printed on receipts, so we don't guess them
           receipt_id: receiptId,
           // Purchase history: store for every line, price per pack (or per kg) and the line total
           store: meta.store,
@@ -195,8 +197,11 @@ function ScanScreen() {
       );
       if (receiptId && blobRef.current) uploadReceiptPhoto(user.id, receiptId, blobRef.current);
       if (queuedId) void removeQueuedReceipt(queuedId);
-      void saveAliases(user.id, chosen).catch(() => {});
-      toast.success(`Added ${result.inserted} new item${result.inserted === 1 ? "" : "s"}${result.merged ? `, topped up ${result.merged}` : ""}`);
+      void saveAliases(chosen).catch(() => {});
+      const ticked = shopping.removeBought(chosen.map((r) => r.name.trim()));
+      toast.success(`Added ${result.inserted} new item${result.inserted === 1 ? "" : "s"}${result.merged ? `, topped up ${result.merged}` : ""}`, {
+        description: ticked ? `Ticked ${ticked} off your shopping list` : undefined,
+      });
       router.push("/");
     } catch (err) {
       toast.error("Couldn't add items", { description: err instanceof Error ? err.message : undefined });
@@ -388,7 +393,6 @@ function ScanScreen() {
                       <span className="max-w-full truncate font-mono text-zinc-400">{r.raw_text}</span>
                       <MiniSelect value={r.location} onChange={(v) => patch(r.key, { location: v as StorageLocation })} options={LOCATIONS.map((l) => [l, LOCATION_LABEL[l]])} />
                       <MiniSelect value={r.category} onChange={(v) => patch(r.key, { category: v })} options={CATEGORIES.map((c) => [c, c])} />
-                      {r.shelf_life_days && <Badge>~{r.shelf_life_days}d shelf life</Badge>}
                       {have && Number(have.quantity) > 0 && <Badge tone="emerald">Have {formatQty(have.quantity)}, will top up</Badge>}
                       <MoneyInput size="sm" className="ml-auto" label={`Price paid for ${r.name}`} value={r.price} onChange={(v) => patch(r.key, { price: v })} />
                     </div>

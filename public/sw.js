@@ -5,15 +5,21 @@
  *  - Icons etc.:   stale-while-revalidate
  *  - Supabase, AI scan (/api) and other origins: never cached, always network
  *
- * Bump VERSION only if you change this file's caching logic.
+ * On localhost pages are never served from the cache while online (dev builds compile slowly,
+ * and an old cached copy used to show up instead of your latest code).
+ * When a cached page is shown because the network was slow, the page is told if a newer
+ * version arrived, so it can offer a reload.
+ *
+ * Bump VERSION when you change this file's caching logic; old caches are deleted.
  */
-const VERSION = "v1";
+const VERSION = "v2";
+const LOCAL = ["localhost", "127.0.0.1", "[::1]"].includes(self.location.hostname);
 const PAGES_CACHE = `pp-pages-${VERSION}`;
 const ASSET_CACHE = `pp-assets-${VERSION}`;
 const STATIC_CACHE = "pp-static";
 const KEEP = [PAGES_CACHE, ASSET_CACHE, STATIC_CACHE];
 
-const PAGES = ["/", "/scan", "/shopping"];
+const PAGES = ["/", "/scan", "/shopping", "/spending", "/household"];
 const ASSETS = ["/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 const NETWORK_TIMEOUT_MS = 3000;
 const MAX_STATIC_ENTRIES = 400;
@@ -85,7 +91,7 @@ self.addEventListener("fetch", (event) => {
   } else if (req.headers.get("RSC")) {
     // Next.js in-app navigation. If it fails, Next.js falls back to a normal page load,
     // which is then served from the page cache. The timeout keeps weak signal from hanging the app.
-    event.respondWith(withTimeout(fetch(req), NETWORK_TIMEOUT_MS).catch(() => Response.error()));
+    event.respondWith((LOCAL ? fetch(req) : withTimeout(fetch(req), NETWORK_TIMEOUT_MS)).catch(() => Response.error()));
   } else if (!url.pathname.startsWith("/_next/")) {
     event.respondWith(staleWhileRevalidate(event, req));
   }
@@ -116,17 +122,39 @@ async function cacheFirst(req) {
 async function networkFirstPage(event, url) {
   const cache = await caches.open(PAGES_CACHE);
   const key = url.pathname; // ignore query strings
+  const cached = await cache.match(key);
   const network = fetch(event.request).then((res) => {
     if (res.ok && !res.redirected) cache.put(key, res.clone());
     return res;
   });
   event.waitUntil(network.catch(() => {}));
+
+  const fallback = async () => (await cache.match(key)) || (await cache.match("/")) || offlinePage();
+
+  // Nothing saved yet, or developing locally: wait for the network.
+  if (!cached || LOCAL) return network.catch(fallback);
+
   try {
     return await withTimeout(network, NETWORK_TIMEOUT_MS);
   } catch {
-    const cached = (await cache.match(key)) || (await cache.match("/"));
-    return cached || network.catch(() => offlinePage());
+    // Slow or no signal: show the saved copy now. If a different version arrives, tell the page.
+    const shown = cached.clone();
+    event.waitUntil(
+      network
+        .then(async (res) => {
+          if (!res.ok) return;
+          const [a, b] = await Promise.all([shown.text(), res.clone().text()]);
+          if (a !== b) await notifyClients({ type: "NEW_VERSION" });
+        })
+        .catch(() => {}),
+    );
+    return cached;
   }
+}
+
+async function notifyClients(message) {
+  const windows = await self.clients.matchAll({ type: "window" });
+  windows.forEach((c) => c.postMessage(message));
 }
 
 async function staleWhileRevalidate(event, req) {

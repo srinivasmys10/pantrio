@@ -186,7 +186,7 @@ async function processQueue() {
       await patch(next.id, { status: "scanning" });
 
       try {
-        const result = await scanReceipt(new Blob([next.image], { type: next.image_type }));
+        const result = await scanReceipt(new Blob([next.image], { type: next.image_type }), { today: next.captured_on });
         const rows = await toReviewRows(result);
         const done = await patch(next.id, {
           status: "ready",

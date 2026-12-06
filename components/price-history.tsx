@@ -1,24 +1,36 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { History, TrendingDown, TrendingUp } from "lucide-react";
+import { useAuth } from "@/lib/auth";
+import { memberName, useHousehold } from "@/lib/household";
 import { priceStats, usePurchases } from "@/lib/purchases";
 import type { Item, Purchase } from "@/lib/types";
 import { cn, formatMoney, formatQty, formatShortDate } from "@/lib/utils";
 
 const PREVIEW = 5;
 
-export function PriceHistory({ item }: { item: Item }) {
+export function PriceHistory({ item, bare = false }: { item: Item; bare?: boolean }) {
   const { purchases, loading } = usePurchases(item.id);
   const [showAll, setShowAll] = useState(false);
   const stats = priceStats(purchases);
   const list = showAll ? purchases : purchases.slice(0, PREVIEW);
 
+  // In a shared household, show who bought each one.
+  const me = useAuth().user?.id;
+  const { data: hh } = useHousehold();
+  const names = useMemo(() => new Map((hh?.members ?? []).map((m) => [m.user_id, memberName(m)])), [hh]);
+  const shared = (hh?.members.length ?? 0) > 1;
+  const buyer = (p: Purchase) =>
+    !shared || !p.user_id ? null : p.user_id === me ? "You" : names.get(p.user_id) ?? "Former member";
+
   return (
-    <section className="mt-6 border-t border-zinc-200 pt-5 dark:border-zinc-800">
-      <h3 className="flex items-center gap-2 text-sm font-semibold">
-        <History className="size-4 text-zinc-400" /> Purchase history
-      </h3>
+    <section className={cn(bare ? "mt-5" : "mt-6 border-t border-zinc-200 pt-5 dark:border-zinc-800")}>
+      {!bare && (
+        <h3 className="flex items-center gap-2 text-sm font-semibold">
+          <History className="size-4 text-zinc-400" /> Purchase history
+        </h3>
+      )}
 
       {loading ? (
         <div className="mt-3 h-20 animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800" />
@@ -41,7 +53,10 @@ export function PriceHistory({ item }: { item: Item }) {
             {list.map((p) => (
               <li key={p.id} className="flex items-center gap-3 py-2">
                 <span className="w-[4.5rem] shrink-0 text-zinc-500">{formatShortDate(p.purchased_on)}</span>
-                <span className="min-w-0 flex-1 truncate">{p.store ?? <span className="text-zinc-400">Store not recorded</span>}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  {p.store ?? <span className="text-zinc-400">Store not recorded</span>}
+                  {buyer(p) && <span className="text-zinc-400"> · {buyer(p)}</span>}
+                </span>
                 <span className="shrink-0 tabular-nums text-zinc-500">{qtyText(p)}</span>
                 <span className="w-16 shrink-0 text-right font-medium tabular-nums">
                   {p.total_price !== null ? formatMoney(p.total_price) : "—"}

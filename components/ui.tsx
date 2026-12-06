@@ -110,3 +110,16 @@ export function MoneyInput({
     </div>
   );
 }
+
+export function Card({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      className={cn("rounded-3xl border border-zinc-200/80 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900", className)}
+      {...props}
+    />
+  );
+}
+
+/** Button styles for links (e.g. <Link className={buttonClass("primary", "sm")}>). */
+export const buttonClass = (variant: keyof typeof variants = "primary", size: keyof typeof sizes = "md") =>
+  cn(base, variants[variant], sizes[size]);

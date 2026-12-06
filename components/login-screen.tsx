@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { LoaderCircle, WifiOff } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { LoaderCircle, Users, WifiOff } from "lucide-react";
 import { toast } from "sonner";
+import { readPendingInvite } from "@/lib/household";
 import { useOnline } from "@/lib/offline";
 import { supabase } from "@/lib/supabase";
 import { Button, Input, Label } from "./ui";
@@ -10,10 +11,21 @@ import { Logo } from "./logo";
 
 export function LoginScreen() {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [invited, setInvited] = useState(false);
   const online = useOnline();
+
+  // Opened from an invite link: most invitees are new, so start on "Create account".
+  useEffect(() => {
+    const fromLink = window.location.pathname === "/join" && new URLSearchParams(window.location.search).has("code");
+    if (fromLink || readPendingInvite()) {
+      setInvited(true);
+      setMode("signup");
+    }
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -21,11 +33,17 @@ export function LoginScreen() {
     const { data, error } =
       mode === "signin"
         ? await supabase.auth.signInWithPassword({ email, password })
-        : await supabase.auth.signUp({ email, password });
+        : await supabase.auth.signUp({
+            email,
+            password,
+            options: name.trim() ? { data: { name: name.trim() } } : undefined,
+          });
     setBusy(false);
     if (error) return void toast.error(error.message);
     if (mode === "signup" && !data.session) {
-      toast.success("Check your inbox to confirm your email, then sign in.");
+      toast.success("Check your inbox to confirm your email, then sign in.", {
+        description: invited ? "Open the confirmation link on this device and your invite will be waiting." : undefined,
+      });
       setMode("signin");
     }
   }
@@ -36,11 +54,18 @@ export function LoginScreen() {
       <div className="relative w-full max-w-sm">
         <Logo className="justify-center" />
         <h1 className="mt-8 text-center text-2xl font-semibold tracking-tight">
-          {mode === "signin" ? "Welcome back" : "Create your pantry"}
+          {mode === "signin" ? "Welcome back" : invited ? "Join the household" : "Create your pantry"}
         </h1>
         <p className="mt-2 text-center text-sm text-zinc-500">
           Know what&apos;s in your kitchen, even from the store aisle.
         </p>
+
+        {invited && (
+          <p className="mt-6 flex items-start gap-2 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200">
+            <Users className="mt-0.5 size-4 shrink-0" />
+            You&apos;ve been invited to share a kitchen. Create an account (or sign in) to see the invite.
+          </p>
+        )}
 
         {!online && (
           <p className="mt-6 flex items-start gap-2 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
@@ -53,6 +78,12 @@ export function LoginScreen() {
           onSubmit={submit}
           className="mt-8 space-y-4 rounded-3xl border border-zinc-200/80 bg-white/80 p-6 shadow-xl shadow-zinc-900/5 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/80"
         >
+          {mode === "signup" && (
+            <div>
+              <Label htmlFor="name">Your name</Label>
+              <Input id="name" autoComplete="given-name" placeholder="Shown to your household" value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+          )}
           <div>
             <Label htmlFor="email">Email</Label>
             <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />

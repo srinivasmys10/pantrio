@@ -43,7 +43,9 @@ export function ItemCard({ item, showLocation = false }: { item: Item; showLocat
           {emojiFor(item.name, item.category)}
         </span>
         <span className="min-w-0">
-          <span className="block truncate font-medium leading-tight">{item.name}</span>
+          <span className="line-clamp-2 font-medium leading-tight" title={item.name}>
+            {item.name}
+          </span>
           <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-zinc-500">
             <span className="truncate">{meta}</span>
             {status === "out" && <Badge tone="red">Out</Badge>}

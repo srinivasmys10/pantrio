@@ -154,6 +154,7 @@ export function useInventory() {
                 user_id: uid,
                 item_id: itemId,
                 item_name: name,
+                category: row.category,
                 store,
                 quantity: qty,
                 unit: row.unit,
@@ -219,20 +220,17 @@ export async function loadAliases(rawTexts: string[]) {
   return map;
 }
 
-export async function saveAliases(
-  userId: string,
-  rows: { raw_text: string; name: string; category: string; location: string }[],
-) {
+/** Shared with the whole household. */
+export async function saveAliases(rows: { raw_text: string; name: string; category: string; location: string }[]) {
   const unique = new Map(rows.filter((r) => r.raw_text.trim()).map((r) => [aliasKey(r.raw_text), r]));
   if (!unique.size) return;
   await supabase.from("item_aliases").upsert(
     [...unique.entries()].map(([raw_text, r]) => ({
-      user_id: userId,
       raw_text,
       name: r.name.trim(),
       category: r.category,
       location: r.location,
     })),
-    { onConflict: "user_id,raw_text" },
+    { onConflict: "household_id,raw_text" },
   );
 }
