@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Minus, Plus, Repeat, ShoppingCart, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -9,11 +9,12 @@ import { usePurchases } from "@/lib/purchases";
 import { TRACKING_INFO, defaultTracking, purchasesSeen, spanText, stockOf } from "@/lib/stock";
 import { isOnList, useShoppingActions, useShoppingList } from "@/lib/shopping";
 import { CATEGORIES, LOCATIONS, LOCATION_LABEL, type Item, type NewItem, type StorageLocation, type Tracking } from "@/lib/types";
-import { cn, emojiFor } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { LOCATION_UI } from "./location-ui";
 import { FoodDisc, ItemPhoto } from "./item-photo";
 import { LevelButtons } from "./level-control";
 import { PriceHistory } from "./price-history";
+import { FADE, SHEET_IN, SHEET_OUT, useSheetBehaviour } from "./sheet";
 import { Button, Input, Label, MoneyInput, Select } from "./ui";
 
 type Tab = "details" | "history";
@@ -90,16 +91,7 @@ function ItemDialog({
   const isStaple = tracking === "staple";
   const initialLevel = item ? stockOf(item).level : null;
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = overflow;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [onClose]);
+  const present = useSheetBehaviour(onClose); // page behind doesn't scroll; Escape closes
 
   function save(e: FormEvent) {
     e.preventDefault();
@@ -151,19 +143,19 @@ function ItemDialog({
 
   return (
     <motion.div
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+      className={cn("fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4", !present && "pointer-events-none")}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
+      transition={FADE}
     >
-      <div className="absolute inset-0 bg-zinc-950/40 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-zinc-950/45" onClick={onClose} />
       <motion.form
         onSubmit={save}
-        initial={{ y: 48, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 48, opacity: 0 }}
-        transition={{ type: "spring", damping: 30, stiffness: 340 }}
-        className="relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-lg sm:rounded-3xl sm:p-6 dark:bg-zinc-900"
+        initial={{ y: 32, opacity: 0 }}
+        animate={{ y: 0, opacity: 1, transition: SHEET_IN }}
+        exit={{ y: 32, opacity: 0, transition: SHEET_OUT }}
+        className="relative max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-lg sm:rounded-3xl sm:p-6 dark:bg-zinc-900"
       >
         <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-zinc-200 sm:hidden dark:bg-zinc-700" />
 

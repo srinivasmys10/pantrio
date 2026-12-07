@@ -84,9 +84,20 @@
   color-scheme: dark; /* native scrollbars, date pickers and form controls */
 }
 
+html {
+  /* Taps respond straight away (no waiting to see if it's a double-tap zoom). Pinch zoom still works. */
+  touch-action: manipulation;
+}
+
 body {
   @apply bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Scrolling to the end of a sheet or dialog stops there instead of carrying on to the page behind. */
+[role="dialog"],
+[role="dialog"] * {
+  overscroll-behavior: contain;
 }
 
 @layer base {

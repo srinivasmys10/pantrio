@@ -147,7 +147,7 @@ function Kitchen() {
       </div>
 
       {/* Search + shelves */}
-      <div className="sticky top-0 z-20 -mx-4 mt-3 bg-zinc-50/90 px-4 pb-3 pt-2 backdrop-blur-xl md:-mx-8 md:px-8 dark:bg-zinc-950/90">
+      <div className="sticky top-0 z-20 -mx-4 mt-3 bg-zinc-50/[0.97] px-4 pb-3 pt-2 md:-mx-8 md:px-8 dark:bg-zinc-950/[0.97]">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-zinc-400" />
           <input

@@ -15,7 +15,7 @@ import { LOCATION_LABEL, type Item, type Recipe } from "@/lib/types";
 import { cn, titleCase, todayISO } from "@/lib/utils";
 import { CookPanel } from "./cook-panel";
 import { EditRecipeSheet } from "./recipe-form";
-import { useSheetBehaviour } from "./sheet";
+import { FADE, SHEET_IN, SHEET_OUT, useSheetBehaviour } from "./sheet";
 import { Badge, Button } from "./ui";
 
 /* ---------------------------------------------------------------- helpers */
@@ -84,9 +84,9 @@ export function RecipeCard({ recipe, kitchen, onOpen }: { recipe: Recipe; kitche
 
   return (
     <motion.div
-      layout="position"
-      initial={{ opacity: 0, y: 8 }}
+      initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.16 }}
       className="group relative flex flex-col rounded-3xl border border-zinc-200/80 bg-white p-4 transition hover:border-zinc-300 hover:shadow-lg dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700"
     >
       {isOwn(recipe) ? (
@@ -209,7 +209,7 @@ export function RecipeSheet({
     sheetRef.current?.scrollTo({ top: 0 });
   };
 
-  useSheetBehaviour(onClose); // Escape closes it, unless Edit is open on top
+  const present = useSheetBehaviour(onClose); // Escape closes it, unless Edit is open on top
 
   async function remove() {
     if (!window.confirm(`Delete “${recipe.title}”?`)) return;
@@ -223,17 +223,22 @@ export function RecipeSheet({
   }
 
   return (
-    <motion.div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-      <div className="absolute inset-0 bg-zinc-950/40 backdrop-blur-sm" onClick={onClose} />
+    <motion.div
+      className={cn("fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4", !present && "pointer-events-none")}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={FADE}
+    >
+      <div className="absolute inset-0 bg-zinc-950/45" onClick={onClose} />
       <motion.div
         ref={sheetRef}
         role="dialog"
         aria-label={recipe.title}
-        initial={{ y: 48, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 48, opacity: 0 }}
-        transition={{ type: "spring", damping: 30, stiffness: 340 }}
-        className="relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-2xl sm:rounded-3xl sm:p-7 dark:bg-zinc-900"
+        initial={{ y: 32, opacity: 0 }}
+        animate={{ y: 0, opacity: 1, transition: SHEET_IN }}
+        exit={{ y: 32, opacity: 0, transition: SHEET_OUT }}
+        className="relative max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-2xl sm:rounded-3xl sm:p-7 dark:bg-zinc-900"
       >
         <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-zinc-200 sm:hidden dark:bg-zinc-700" />
 

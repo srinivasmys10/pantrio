@@ -420,7 +420,7 @@ function ScanScreen() {
               })}
             </ul>
 
-            <div className="sticky bottom-[calc(5rem_+_env(safe-area-inset-bottom))] mt-4 flex items-center gap-2 rounded-2xl border border-zinc-200 bg-white/90 p-2 shadow-xl backdrop-blur md:bottom-4 dark:border-zinc-800 dark:bg-zinc-900/90">
+            <div className="sticky bottom-[calc(5rem_+_env(safe-area-inset-bottom))] mt-4 flex items-center gap-2 rounded-2xl border border-zinc-200 bg-white/[0.97] p-2 shadow-xl md:bottom-4 dark:border-zinc-800 dark:bg-zinc-900/[0.97]">
               <Button variant="ghost" onClick={reset}>
                 <RotateCcw className="size-4" /> {queuedId ? "Later" : "Rescan"}
               </Button>

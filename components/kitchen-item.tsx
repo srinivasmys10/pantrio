@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { AnimatePresence, motion, useMotionValue, useTransform } from "framer-motion";
 import { Check, CircleMinus, CircleX, Info, ShoppingBasket, X } from "lucide-react";
 import { amountText } from "@/lib/answer";
@@ -13,6 +13,7 @@ import { cn, expiryLabel } from "@/lib/utils";
 import { useItemDialog } from "./item-dialog";
 import { ItemPhoto } from "./item-photo";
 import { LevelButtons } from "./level-control";
+import { FADE, SHEET_IN, SHEET_OUT, useSheetBehaviour } from "./sheet";
 import { Badge, Button } from "./ui";
 
 const SWIPE = 84;
@@ -176,22 +177,23 @@ function QuickSheetInner({ item, onClose }: { item: Item; onClose: () => void })
     onClose();
   };
 
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
+  const present = useSheetBehaviour(onClose); // page behind doesn't scroll; Escape closes
 
   return (
-    <motion.div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-      <div className="absolute inset-0 bg-zinc-950/40 backdrop-blur-sm" onClick={onClose} />
+    <motion.div
+      className={cn("fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4", !present && "pointer-events-none")}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={FADE}
+    >
+      <div className="absolute inset-0 bg-zinc-950/45" onClick={onClose} />
       <motion.div
         role="dialog"
         aria-label={`Quick actions for ${live.name}`}
-        initial={{ y: 40, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 40, opacity: 0 }}
-        transition={{ type: "spring", damping: 30, stiffness: 360 }}
+        initial={{ y: 32, opacity: 0 }}
+        animate={{ y: 0, opacity: 1, transition: SHEET_IN }}
+        exit={{ y: 32, opacity: 0, transition: SHEET_OUT }}
         className="relative w-full rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-sm sm:rounded-3xl dark:bg-zinc-900"
       >
         <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-zinc-200 sm:hidden dark:bg-zinc-700" />

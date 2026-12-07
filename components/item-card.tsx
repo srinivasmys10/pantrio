@@ -28,7 +28,6 @@ export function ItemCard({ item, showLocation = false }: { item: Item; showLocat
 
   return (
     <motion.div
-      layout="position"
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18 }}

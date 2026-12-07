@@ -39,23 +39,23 @@ Covers everything changed on 7 Dec 2026, plus a quick pass over the older featur
 - [ ] Database update: run `supabase/schema.sql`, **or** the six files in `supabase/migrations/` in order → each runs without errors.
 - [ ] Run the same SQL a **second** time → still no errors (it's meant to be re-runnable).
 - [ ] The last result of `02_receipt_photos.sql` / `06_security_hardening.sql` shows `photos_to_delete` → the number looks reasonable. On a database that existed before, it should be the photos whose receipts were deleted.
-- [ ] Open the app after a hard refresh (Cmd/Ctrl + Shift + R) → it loads, and DevTools → Application → Cache Storage shows `pp-pages-v16` (older versions are gone).
+- [ ] Open the app after a hard refresh (Cmd/Ctrl + Shift + R) → it loads, and DevTools → Application → Cache Storage shows `pp-pages-v17` (older versions are gone).
 
 ---
 
 ## 1. Release blockers
 
 - [ ] **Join error fixed:** B joins A's household with **Bring my items** selected → joins straight away, with no "DELETE requires a WHERE clause" error.
-- [ ] **Households stay separate:** signed in as C, none of A's items, shopping list, recipes or menu appear anywhere (see §13 for an API check).
+- [ ] **Households stay separate:** signed in as C, none of A's items, shopping list, recipes or menu appear anywhere (see §14 for an API check).
 - [ ] **Live sharing works:** A adds a shopping-list item → it appears on B's screen within a few seconds without a reload.
 - [ ] **AI limits are on:** with `AI_DAILY_SCANS=1`, scan two receipts → the second is saved for later with "You've reached today's scan limit".
 - [ ] **AI routes need a service key:** remove `SUPABASE_SERVICE_ROLE_KEY` and restart → Recipes → **New ideas** fails with "Server is missing SUPABASE_SERVICE_ROLE_KEY". (A receipt scan just says "The scanner is busy" and saves the photo for later.) Put the key back afterwards.
 - [ ] **Weekly menu works for both people:** A plans a dish for today → B sees it under Recipes → This week, and on Today.
 - [ ] **Dictated recipe saves:** dictate a short recipe → **Write it up** → **Save recipe** → it appears under Recipes → Saved.
 - [ ] **Photo recipe saves:** photograph a cookbook page → **Read recipe** → **Save recipe** → it appears under Saved.
-- [ ] **Security headers present:** see §13. The `curl` command shows all six headers.
+- [ ] **Security headers present:** see §14. The `curl` command shows all six headers.
 - [ ] **Email confirmation is on** in Supabase → Authentication → Providers → Email.
-- [ ] **No secret keys in the browser:** see §13. The search over the build output finds nothing.
+- [ ] **No secret keys in the browser:** see §14. The search over the build output finds nothing.
 
 ---
 
@@ -342,7 +342,26 @@ Use **Chrome** (laptop or Android) or **Safari** (iPhone/Mac).
 
 ---
 
-## 12. Older features (quick check)
+## 12. Scrolling and speed
+
+Do each of these on a **phone** and on a **laptop**. After each one, scroll the page straight away: it should scroll at once, every time.
+
+- [ ] **+ → Form →** add an item → Save → the page scrolls.
+- [ ] Kitchen → tap an item → quick actions → **Add to list** → the page scrolls.
+- [ ] Recipe → **Add N missing items to shopping list** → close → the page scrolls.
+- [ ] Recipes → **Dictate** → save a recipe → the page scrolls. Same with **From a photo**.
+- [ ] **+ → Voice → "Saving a whole recipe? Dictate a recipe"** → save → the page scrolls.
+- [ ] Menu → tap a dish → **Open recipe** → close → the page scrolls.
+- [ ] Menu → Add dish → New dish → **Dictate the whole recipe** → save → the page scrolls.
+- [ ] Recipe → **Edit** → save → close the recipe → the page scrolls.
+- [ ] Command bar (⌘K) → run a command → **Do it** → the page scrolls.
+- [ ] Open any sheet → the page behind doesn't scroll. Scroll to the bottom of the sheet → the page behind still doesn't move.
+- [ ] Close a sheet and **immediately** tap a button behind it → the tap works (no need to wait for the sheet to finish fading).
+- [ ] Laptop: open a sheet → the page doesn't jump sideways when the scrollbar disappears.
+- [ ] Sheets open and close quickly (no slow slide). Buttons respond on the first tap on a phone.
+- [ ] Phone: scroll a long kitchen list and the menu quickly → smooth, the bottom bar doesn't flicker.
+
+## 13. Older features (quick check)
 
 - [ ] **Receipt scan:** scan a receipt → review → add → items appear in the kitchen, and the shopping list is cleared of what you bought.
 - [ ] **Barcode:** scan a product barcode → its photo and name appear → add.
@@ -357,7 +376,7 @@ Use **Chrome** (laptop or Android) or **Safari** (iPhone/Mac).
 
 ---
 
-## 13. Security checks
+## 14. Security checks
 
 Do these against a deployed copy (or `npm run build && npm start`).
 
@@ -425,5 +444,6 @@ select path from storage_trash order by trashed_at desc limit 2;
 | 9. Dictate a recipe | | | | |
 | 10. Recipe from a photo | | | | |
 | 11. Edit a recipe | | | | |
-| 12. Older features | | | | |
-| 13. Security checks | | | | |
+| 12. Scrolling and speed | | | | |
+| 13. Older features | | | | |
+| 14. Security checks | | | | |

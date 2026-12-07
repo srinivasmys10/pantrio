@@ -20,6 +20,7 @@ import { FoodDisc, ItemPhoto } from "./item-photo";
 import { requestDictation } from "./dictate-recipe";
 import { requestPhotoRecipe } from "./photo-recipe";
 import { PlanPreview } from "./plan-preview";
+import { FADE, SHEET_IN, SHEET_OUT, useSheetBehaviour } from "./sheet";
 import { Button } from "./ui";
 
 export type CaptureMode = "receipt" | "barcode" | "voice" | "type";
@@ -67,28 +68,28 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
 function CaptureOverlay({ mode, onMode, onClose }: { mode: CaptureMode; onMode: (m: CaptureMode) => void; onClose: () => void }) {
   const { openItem } = useItemDialog();
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = overflow;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [onClose]);
+  const present = useSheetBehaviour(onClose); // page behind doesn't scroll; Escape closes
 
   return (
     <>
-      <motion.div className="fixed inset-0 z-[59] hidden bg-zinc-950/50 backdrop-blur-sm md:block" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+      <motion.div
+        className={cn("fixed inset-0 z-[59] hidden bg-zinc-950/55 md:block", !present && "pointer-events-none")}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={FADE}
+        onClick={onClose}
+      />
       <motion.div
         role="dialog"
         aria-label="Add to Pantrio"
-        initial={{ opacity: 0, y: 24 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: 24 }}
-        transition={{ type: "spring", damping: 30, stiffness: 340 }}
-        className="fixed inset-0 z-[60] flex flex-col bg-zinc-950 text-white md:inset-y-8 md:left-1/2 md:w-[600px] md:-translate-x-1/2 md:overflow-hidden md:rounded-3xl md:shadow-2xl"
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0, transition: SHEET_IN }}
+        exit={{ opacity: 0, y: 20, transition: SHEET_OUT }}
+        className={cn(
+          "fixed inset-0 z-[60] flex flex-col bg-zinc-950 text-white md:inset-y-8 md:left-1/2 md:w-[600px] md:-translate-x-1/2 md:overflow-hidden md:rounded-3xl md:shadow-2xl",
+          !present && "pointer-events-none",
+        )}
       >
         <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-[max(1rem,env(safe-area-inset-top))]">
           <button type="button" onClick={onClose} aria-label="Close" className="grid size-10 place-items-center rounded-full bg-white/10 transition hover:bg-white/20">
@@ -107,7 +108,7 @@ function CaptureOverlay({ mode, onMode, onClose }: { mode: CaptureMode; onMode: 
           </button>
         </div>
 
-        <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-5 py-3">
+        <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto overscroll-contain px-5 py-3">
           {mode === "receipt" && <ReceiptMode onClose={onClose} />}
           {mode === "barcode" && <BarcodeMode onClose={onClose} />}
           {mode === "voice" && <VoiceMode onClose={onClose} onType={() => onMode("type")} />}
