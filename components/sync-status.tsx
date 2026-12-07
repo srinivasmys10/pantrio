@@ -56,13 +56,13 @@ export function SyncStatus({ className }: { className?: string }) {
         kickReceiptQueue();
       }}
       className={cn(
-        "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition disabled:cursor-default",
+        "inline-flex h-8 min-w-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition disabled:cursor-default",
         view.tone,
         className,
       )}
     >
-      <Icon className={cn("size-3.5", busy && "animate-spin")} />
-      {view.text}
+      <Icon className={cn("size-3.5 shrink-0", busy && "animate-spin")} />
+      <span className="truncate">{view.text}</span>
     </button>
   );
 }

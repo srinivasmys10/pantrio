@@ -44,14 +44,16 @@ export function FoodDisc({
   style?: CSSProperties;
 }) {
   const [broken, setBroken] = useState(false);
+  // Only https photos (barcode lookups give https). Anything else stored on an item is ignored.
+  const safe = !!image && /^https:\/\//i.test(image);
   return (
     <span
       className={cn("grid shrink-0 place-items-center overflow-hidden rounded-full", toneFor(category), faded && "opacity-50 grayscale", className)}
       style={{ width: size, height: size, ...style }}
     >
-      {image && !broken ? (
+      {safe && !broken ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={image} alt="" loading="lazy" onError={() => setBroken(true)} className="size-full bg-white object-contain p-[12%]" />
+        <img src={image!} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="size-full bg-white object-contain p-[12%]" />
       ) : (
         <FoodIcon name={name} category={category} className="size-[46%]" />
       )}

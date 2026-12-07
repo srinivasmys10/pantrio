@@ -141,6 +141,7 @@ export async function removeQueuedReceipt(id: string) {
 export async function retryQueuedReceipt(id: string) {
   await patch(id, { status: "waiting", attempts: 0, error: null });
   retryDelay = BASE_DELAY;
+  pausedUntil = 0; // trying by hand: ask the server again (it answers straight away if still limited)
   kickReceiptQueue();
 }
 
@@ -166,9 +167,11 @@ let handlers: Handlers | null = null;
 let running = false;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let retryDelay = BASE_DELAY;
+let pausedUntil = 0; // today's scan allowance is used up: nothing is sent before this time
 
 async function processQueue() {
   if (running || !activeUid || !navigator.onLine) return;
+  if (Date.now() < pausedUntil) return; // a timer is already set for when the allowance resets
   running = true;
   clearTimeout(retryTimer);
   let retryLater = false;
@@ -198,6 +201,14 @@ async function processQueue() {
         if (done) handlers?.onReady(strip(done));
       } catch (err) {
         const e = err instanceof ScanError ? err : new ScanError("temporary", "Something went wrong");
+
+        if (e.kind === "limited") {
+          // Keep every photo waiting and try again once the allowance resets. Not a failed attempt.
+          await patch(next.id, { status: "waiting", error: e.message });
+          pausedUntil = e.retryAt ?? Date.now() + 3_600_000;
+          break;
+        }
+
         const attempts = next.attempts + (e.kind === "offline" ? 0 : 1);
 
         if (e.kind !== "offline" && attempts >= LIMITS[e.kind]) {
@@ -230,7 +241,12 @@ async function processQueue() {
     running = false;
   }
 
-  if (retryLater) {
+  if (pausedUntil > Date.now()) {
+    clearTimeout(retryTimer);
+    // A little after the reset, so this device's clock being slightly ahead doesn't matter
+    const wait = Math.min(pausedUntil - Date.now() + 60_000 + Math.random() * 300_000, 2_147_000_000);
+    retryTimer = setTimeout(kickReceiptQueue, wait);
+  } else if (retryLater) {
     retryTimer = setTimeout(kickReceiptQueue, retryDelay);
     retryDelay = Math.min(retryDelay * 2, 120_000);
   } else {

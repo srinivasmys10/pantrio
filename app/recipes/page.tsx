@@ -3,9 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence } from "framer-motion";
-import { Bookmark, ChefHat, CloudOff, LoaderCircle, RefreshCw, ScanLine, Sparkles } from "lucide-react";
+import { Bookmark, Camera, ChefHat, CloudOff, LoaderCircle, Mic, RefreshCw, ScanLine, Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import { DICTATE_EVENT, DictateRecipeSheet } from "@/components/dictate-recipe";
 import { LevelMeter } from "@/components/level-control";
+import { PHOTO_EVENT, PhotoRecipeSheet } from "@/components/photo-recipe";
+import { WeekPlan } from "@/components/meal-plan";
 import { RecipeCard, RecipeSheet } from "@/components/recipes";
 import { Button, Card, buttonClass } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
@@ -19,6 +22,9 @@ import { cn, emojiFor, todayISO } from "@/lib/utils";
 
 const AUTO_EVERY_MS = 12 * 3_600_000; // automatic ideas at most twice a day per device (saves AI quota)
 const DEFAULT_PREFS: RecipePrefs = { quick: false, vegetarian: false, noExtras: false };
+type Tab = "week" | "ideas" | "saved";
+const TAB_KEY = "pantrio:recipes-tab"; // last tab used on this device
+const isTab = (v: unknown): v is Tab => v === "week" || v === "ideas" || v === "saved";
 const PREF_CHIPS: { key: keyof RecipePrefs; label: string }[] = [
   { key: "quick", label: "⚡ 30 min or less" },
   { key: "vegetarian", label: "🥦 Vegetarian" },
@@ -33,17 +39,47 @@ export default function RecipesPage() {
   const { recipes, isPending, isError, isFetched, data } = useRecipes();
   const actions = useRecipeActions();
 
-  const [tab, setTab] = useState<"ideas" | "saved">("ideas");
+  const [tab, setTabState] = useState<Tab>("week");
+  const setTab = useCallback((t: Tab) => {
+    setTabState(t);
+    try {
+      localStorage.setItem(TAB_KEY, t);
+    } catch {}
+  }, []);
   const [prefs, setPrefs] = useState<RecipePrefs>(DEFAULT_PREFS);
   const [generating, setGenerating] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [showEarlier, setShowEarlier] = useState(false);
+  const [dictating, setDictating] = useState(false);
+  const [photoing, setPhotoing] = useState(false);
   const busy = useRef(false);
 
-  // /recipes?open=<id> (from the Today screen)
+  // /recipes?open=<id> or ?tab=week (from the Today screen); otherwise the last tab used here.
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("open");
-    if (id) setOpenId(id);
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("open");
+    let wanted: string | null = params.get("tab");
+    try {
+      wanted ??= localStorage.getItem(TAB_KEY);
+    } catch {}
+    if (id) {
+      setOpenId(id);
+      setTabState("ideas");
+    } else if (isTab(wanted)) setTabState(wanted);
+    if (params.get("dictate") || params.get("photo")) {
+      if (params.get("photo")) setPhotoing(true);
+      else setDictating(true);
+      window.history.replaceState(null, "", "/recipes"); // don't open it again on reload
+    }
+    // From the command bar while already here
+    const openDictate = () => setDictating(true);
+    const openPhoto = () => setPhotoing(true);
+    window.addEventListener(DICTATE_EVENT, openDictate);
+    window.addEventListener(PHOTO_EVENT, openPhoto);
+    return () => {
+      window.removeEventListener(DICTATE_EVENT, openDictate);
+      window.removeEventListener(PHOTO_EVENT, openPhoto);
+    };
   }, []);
 
   const pantry = useMemo(() => pickIngredients(items, todayISO()), [items]);
@@ -87,7 +123,7 @@ export default function RecipesPage() {
       }
       busy.current = true;
       setGenerating(true);
-      setTab("ideas");
+      if (!auto) setTab("ideas"); // automatic ideas don't pull you away from the menu
       try {
         const list = await actions.generate(prefs);
         if (!auto) toast.success(`${list.length} new idea${list.length === 1 ? "" : "s"}`);
@@ -98,7 +134,7 @@ export default function RecipesPage() {
         setGenerating(false);
       }
     },
-    [actions, prefs],
+    [actions, prefs, setTab],
   );
 
   // Dynamic: new fresh food since the last ideas → fresh ideas, automatically (at most twice a day).
@@ -129,15 +165,36 @@ export default function RecipesPage() {
       <div className="flex flex-wrap items-end justify-between gap-3 pt-2 md:pt-0">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight md:text-3xl">
-            <ChefHat className="size-7 text-orange-500" /> Recipe ideas
+            <ChefHat className="size-7 text-orange-500" /> {tab === "week" ? "This week's menu" : "Recipe ideas"}
           </h1>
-          <p className="mt-1 text-sm text-zinc-500">Made for the fresh food you bought recently and the staples you still have.</p>
+          <p className="mt-1 text-sm text-zinc-500">
+            {tab === "week"
+              ? "What you're cooking each day. Everyone in your household sees the same plan."
+              : "Made for the fresh food you bought recently and the staples you still have."}
+          </p>
         </div>
-        <Button onClick={() => void generate()} disabled={generating || !online || !hasFood}>
-          {generating ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-          {generating ? "Thinking…" : "New ideas"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setDictating(true)} title="Say your own recipe out loud and save it">
+            <Mic className="size-4" /> Dictate
+          </Button>
+          <Button variant="secondary" onClick={() => setPhotoing(true)} title="Save a recipe from a cookbook page, card or screenshot">
+            <Camera className="size-4" /> From a photo
+          </Button>
+          {tab !== "week" && (
+            <Button onClick={() => void generate()} disabled={generating || !online || !hasFood}>
+              {generating ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+              {generating ? "Thinking…" : "New ideas"}
+            </Button>
+          )}
+        </div>
       </div>
+
+      <TabBar tab={tab} onChange={setTab} ideas={ideas.length} saved={saved.length} />
+
+      {tab === "week" ? (
+        <WeekPlan />
+      ) : (
+        <>
 
       {/* What the ideas are based on */}
       <Card className="p-4">
@@ -215,30 +272,6 @@ export default function RecipesPage() {
         </button>
       )}
 
-      {/* Tabs */}
-      <div role="tablist" className="inline-flex rounded-xl bg-zinc-100 p-1 text-sm font-medium dark:bg-zinc-800">
-        {(
-          [
-            ["ideas", `Ideas${ideas.length ? ` (${ideas.length})` : ""}`],
-            ["saved", `Saved${saved.length ? ` (${saved.length})` : ""}`],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-            className={cn(
-              "rounded-lg px-4 py-1.5 transition",
-              tab === id ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100" : "text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300",
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
       {tab === "ideas" ? (
         <>
           {generating && <SkeletonGrid />}
@@ -281,14 +314,22 @@ export default function RecipesPage() {
             </>
           )}
           <p className="flex items-center gap-1.5 px-1 text-xs text-zinc-500">
-            <Bookmark className="size-3.5" /> Ideas are deleted after {RECIPE_TTL_DAYS / 7} weeks. Save the ones you like to keep them.
+            <Bookmark className="size-3.5" /> Ideas are deleted after {RECIPE_TTL_DAYS / 7} weeks unless they&apos;re on your menu. Save the ones you like to keep them.
           </p>
         </>
       ) : saved.length === 0 ? (
         <Card className="py-10 text-center">
           <Bookmark className="mx-auto size-8 text-zinc-300 dark:text-zinc-600" />
           <p className="mt-3 font-medium">No saved recipes yet</p>
-          <p className="mt-1 text-sm text-zinc-500">Tap the bookmark on any idea to keep it here for good.</p>
+          <p className="mt-1 text-sm text-zinc-500">Tap the bookmark on any idea to keep it here for good, or add your own.</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <Button variant="secondary" onClick={() => setDictating(true)}>
+              <Mic className="size-4" /> Dictate a recipe
+            </Button>
+            <Button variant="secondary" onClick={() => setPhotoing(true)}>
+              <Camera className="size-4" /> From a photo
+            </Button>
+          </div>
         </Card>
       ) : (
         <Grid>
@@ -298,7 +339,57 @@ export default function RecipesPage() {
         </Grid>
       )}
 
+        </>
+      )}
+
+      <AnimatePresence>
+        {dictating && (
+          <DictateRecipeSheet
+            key="dictate"
+            onClose={() => setDictating(false)}
+            onSaved={() => {
+              if (tab !== "week") setTab("saved");
+            }}
+          />
+        )}
+        {photoing && (
+          <PhotoRecipeSheet
+            key="photo"
+            onClose={() => setPhotoing(false)}
+            onSaved={() => {
+              if (tab !== "week") setTab("saved");
+            }}
+          />
+        )}
+      </AnimatePresence>
       <AnimatePresence>{open && <RecipeSheet key={open.id} recipe={open} kitchen={kitchen} onClose={() => setOpenId(null)} />}</AnimatePresence>
+    </div>
+  );
+}
+
+function TabBar({ tab, onChange, ideas, saved }: { tab: Tab; onChange: (t: Tab) => void; ideas: number; saved: number }) {
+  const tabs: [Tab, string][] = [
+    ["week", "This week"],
+    ["ideas", `Ideas${ideas ? ` (${ideas})` : ""}`],
+    ["saved", `Saved${saved ? ` (${saved})` : ""}`],
+  ];
+  return (
+    <div role="tablist" aria-label="Recipes" className="inline-flex rounded-xl bg-zinc-100 p-1 text-sm font-medium dark:bg-zinc-800">
+      {tabs.map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={tab === id}
+          onClick={() => onChange(id)}
+          className={cn(
+            "rounded-lg px-4 py-1.5 transition",
+            tab === id ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100" : "text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300",
+          )}
+        >
+          {label}
+        </button>
+      ))}
     </div>
   );
 }

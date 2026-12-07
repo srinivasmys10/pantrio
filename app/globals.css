@@ -1,4 +1,9 @@
 @import "tailwindcss";
+@import "./palettes.css"; /* colour themes: override the palette below */
+
+/* dark: styles follow the `dark` class on <html> (set from the saved choice, see lib/theme.ts)
+   instead of only the device setting. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 /*
  * Pantrio palette: spruce teal (brand) + mango (attention) on cool grey-green neutrals.
@@ -73,7 +78,10 @@
 }
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+}
+:root.dark {
+  color-scheme: dark; /* native scrollbars, date pickers and form controls */
 }
 
 body {

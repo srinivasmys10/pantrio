@@ -9,6 +9,10 @@ You can scan a receipt, add items by hand, and check "Do I have eggs?" in a seco
 
 ## Upgrading from an earlier download (do this first)
 
+> **New (7 Dec 2026): household fixes, receipt photo clean-up, daily AI limits, this week's menu, dictated and photographed recipes, and security fixes.**
+> Run **`supabase/schema.sql`** again (safe to re-run), or the files in **`supabase/migrations/`** in order (see the README there).
+> Add `SUPABASE_SERVICE_ROLE_KEY` to `.env.local` and your hosting settings (see `.env.example`).
+
 > **New in this version: the redesign.** Today home, visual kitchen and gestures. Run `npm install` (new barcode scanner package) and **run `supabase/schema.sql` again** (adds product photos).
 
 > **The app was renamed from PantryPal to Pantrio.** The zip now unzips to a `pantrio/` folder. Copy your `.env.local` across from the old folder.
@@ -25,10 +29,24 @@ You can scan a receipt, add items by hand, and check "Do I have eggs?" in a seco
 1. Unzip, then `cd pantrio`
 2. Create a free Supabase project and run **all of** `supabase/schema.sql` in its SQL Editor (safe to re-run).
 3. Supabase → Authentication → Providers → Email → turn off **Confirm email** (easiest for local testing).
-4. `cp .env.example .env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `GEMINI_API_KEY` (and `NEXT_PUBLIC_CURRENCY` if not AUD).
+4. `cp .env.example .env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY` (and `NEXT_PUBLIC_CURRENCY` if not AUD).
 5. `npm install` then `npm run dev` → open http://localhost:3000 and create an account.
 6. To test offline mode: `npm run build && npm start` (the service worker only runs in production builds).
 7. To test household sharing: open a second browser (or a private window), create a second account, and join with the invite code from **Household**.
+
+**Daily AI limits.** Each person gets 30 receipt scans, 15 recipe requests, 20 recipes added by voice or photo and 100 smart commands a day (reset at midnight Sydney time); a call only counts if the AI actually ran. Change them with the `AI_DAILY_*` settings in `.env.example`, and set `AI_DAILY_LIMIT_ALL_USERS` to cap everyone together. Receipts scanned over the limit are kept and scanned automatically after the reset.
+
+## Before you go live (security checklist)
+
+The full test checklist (every feature, plus security checks) is in **`TESTING.md`**.
+
+
+- **Turn email confirmation back on** (Supabase → Authentication → Providers → Email → Confirm email). The quick start turns it off for local testing only.
+- **Keep `SUPABASE_SERVICE_ROLE_KEY` server-side.** Never prefix it with `NEXT_PUBLIC_`. It's only used by `lib/ai-limits.ts` and `app/api/storage-cleanup`.
+- **Set `CRON_SECRET`** on Vercel so the daily photo clean-up can run.
+- **Set `AI_DAILY_LIMIT_ALL_USERS`** to cap your Gemini bill across everyone (anyone can sign up).
+- In Supabase → Authentication, consider **leaked-password protection** and a **minimum password length** of 8+.
+- Every table has Row Level Security: people only ever see their own household's data. Household changes go through checked database functions, and the AI routes only accept signed-in users.
 
 Requires Node.js 18.18 or newer (20+ recommended).
 
@@ -37,7 +55,7 @@ Requires Node.js 18.18 or newer (20+ recommended).
 | Feature | Where |
 |---|---|
 | Email/password sign-in, data private to your household (Row Level Security) | `components/login-screen.tsx`, `supabase/schema.sql` |
-| **Household sharing:** invite by code or link, one shared inventory, shopping list and price history, live sync between everyone | `app/household/page.tsx`, `app/join/page.tsx`, `lib/household.ts` |
+| **Household sharing:** invite by code or link, one shared inventory, shopping list and price history, live sync between everyone. Managed in **Settings → Household** | `components/household-settings.tsx`, `app/join/page.tsx`, `lib/household.ts` |
 | Inventory grouped by Fridge / Freezer / Pantry / Other | `app/page.tsx` |
 | **"Do I have…?" search** with a clear Yes / No / Ran out answer | `app/page.tsx` → `Answer` |
 | Filter chips, stats tiles, **+/− buttons that update instantly** (optimistic) | `components/item-card.tsx`, `lib/inventory.ts` |
@@ -47,6 +65,7 @@ Requires Node.js 18.18 or newer (20+ recommended).
 | Learns your store's abbreviations ("BNLS CHKN" → your name for it) | `item_aliases` table |
 | Use-by dates only when you enter them (never guessed from receipts) | `components/item-dialog.tsx` |
 | Receipt dates read safely: 05/12 is 5 Dec in Australia, and implausible dates are rejected | `lib/receipt-date.ts` |
+| **Settings:** your household (members, invites, joining and leaving), Light, Dark or Auto mode and five colour themes (Spruce, Ocean, Sage, Plum, Graphite) that work in both modes, the week start and how to pick weeks on the menu (arrows or a calendar), all saved per device with no flash on load; account and sign out. Add new settings with `SettingsSection` / `SettingRow` | `app/settings/page.tsx`, `components/settings.tsx`, `components/household-settings.tsx`, `components/week-calendar.tsx`, `lib/theme.ts`, `app/palettes.css`, `lib/palettes.ts` |
 | Live sync between devices | Supabase Realtime in `components/providers.tsx` |
 | **Offline mode:** opens with no signal; add, edit, +/− and delete all work offline | `public/sw.js`, `lib/offline.ts` |
 | Changes queue on the device and sync in order when you're back online | `lib/offline.ts` (outbox) |
@@ -58,6 +77,9 @@ Requires Node.js 18.18 or newer (20+ recommended).
 | **Recipe ideas:** AI recipes built around fresh food you bought recently and staples you still have; shows what's at home vs. to buy; adds missing ingredients to the list; saved forever or auto-deleted after 8 weeks | `app/recipes/page.tsx`, `app/api/recipes/route.ts`, `lib/recipes*.ts` |
 | **I cooked this:** confirm what's left of each ingredient (estimated from the recipe amounts), update the kitchen in one tap, with Undo | `components/cook-panel.tsx`, `lib/cooking.ts` |
 | **Quick check:** swipe through the few items Pantrio isn't sure about | `app/check-in/page.tsx` |
+| **Recipes from a photo:** photograph a cookbook page, handwritten card or magazine cutting (or pick a screenshot) and the AI copies it into a recipe. Up to 4 pages per recipe; you check it before it's saved. Photos aren't stored | `components/photo-recipe.tsx`, `app/api/recipes/photo/route.ts`, `lib/recipe-parse.ts` |
+| **Dictate your own recipes:** say a recipe out loud (or type it in your own words) and the AI writes it up with ingredients, amounts and steps. You check and fix it before it's saved, and it's never auto-deleted. **Edit** any recipe (name, icon, time, servings, tags, ingredients, steps); changes are shared with the household and renamed dishes update on the weekly menu. Keeps listening through pauses; what you said is kept on the device until you save | `components/dictate-recipe.tsx`, `app/api/recipes/dictate/route.ts`, `lib/speech.ts` |
+| **This week's menu:** plan what you're cooking each day (a saved recipe, an idea or anything you type), shared live with the household and available offline. Breakfast, lunch or dinner, or one dish for lunch and dinner when you don't choose. **Shop for the week** adds what's missing to the list ("For Thu dinner"), **I cooked this** from the menu updates the kitchen, **Copy last week**, plus leftovers and eating out. **Smart extras:** use-it-up hints for food that goes off this week, a defrost reminder the night before, who's cooking, **Fill empty days** with AI ideas, "plan pasta Thursday dinner" in the command bar, and sharing the week as text. Today shows what's on the menu | `components/meal-plan.tsx`, `lib/meal-plan.ts`, `meal_plan` table |
 | **Shared shopping list:** add anything, tick off in the store, "running low" suggestions, cleared automatically by receipt scans | `app/shopping/page.tsx`, `lib/shopping.ts` |
 | **Spending & prices dashboard:** totals, trips, monthly chart, by store / category / person, price history for every item | `app/spending/page.tsx`, `lib/spending.ts` |
 | **Offline receipt queue:** snap receipts with no signal; they're scanned automatically when you're back online, then wait for your review | `lib/receipt-queue.ts`, `components/receipt-queue-list.tsx` |

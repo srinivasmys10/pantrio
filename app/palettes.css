@@ -1,0 +1,244 @@
+/*
+ * Colour themes (Settings → Appearance). Generated from the Spruce scales: every step keeps the same
+ * lightness as Spruce, so contrast in light and dark mode matches the original (or is better).
+ * Only the hue and saturation change. Components keep using emerald / amber / zinc class names.
+ *
+ * Spruce is the default in globals.css. To add a theme: add a block here with the same variables,
+ * then add it to lib/palettes.ts.
+ */
+
+/* Ocean: deep blue with mango */
+:root[data-palette="ocean"] {
+  --color-emerald-50: #eff6ff;
+  --color-emerald-100: #d9eaff;
+  --color-emerald-200: #b2d5ff;
+  --color-emerald-300: #7eb8ff;
+  --color-emerald-400: #4f98ef;
+  --color-emerald-500: #377ccf;
+  --color-emerald-600: #2c64ab;
+  --color-emerald-700: #255089;
+  --color-emerald-800: #20416e;
+  --color-emerald-900: #1c365c;
+  --color-emerald-950: #0e1f3a;
+  --color-sky-50: #eff6ff;
+  --color-sky-100: #d9eaff;
+  --color-sky-200: #b2d5ff;
+  --color-sky-300: #7eb8ff;
+  --color-sky-400: #4f98ef;
+  --color-sky-500: #377ccf;
+  --color-sky-600: #2c64ab;
+  --color-sky-700: #255089;
+  --color-sky-800: #20416e;
+  --color-sky-900: #1c365c;
+  --color-sky-950: #0e1f3a;
+  --color-amber-50: #fff8ec;
+  --color-amber-100: #ffedd0;
+  --color-amber-200: #ffd89e;
+  --color-amber-300: #ffbd63;
+  --color-amber-400: #ffa133;
+  --color-amber-500: #f7860f;
+  --color-amber-600: #db6708;
+  --color-amber-700: #b54b0b;
+  --color-amber-800: #923b10;
+  --color-amber-900: #783211;
+  --color-amber-950: #451705;
+  --color-orange-50: #fff8ec;
+  --color-orange-100: #ffedd0;
+  --color-orange-200: #ffd89e;
+  --color-orange-300: #ffbd63;
+  --color-orange-400: #ffa133;
+  --color-orange-500: #f7860f;
+  --color-orange-600: #db6708;
+  --color-orange-700: #b54b0b;
+  --color-orange-800: #923b10;
+  --color-orange-900: #783211;
+  --color-orange-950: #451705;
+  --color-zinc-50: #f5f7f9;
+  --color-zinc-100: #ebeef3;
+  --color-zinc-200: #d9dee4;
+  --color-zinc-300: #bdc4cd;
+  --color-zinc-400: #939ba7;
+  --color-zinc-500: #6f7884;
+  --color-zinc-600: #565e69;
+  --color-zinc-700: #434a53;
+  --color-zinc-800: #2c3239;
+  --color-zinc-900: #1c2127;
+  --color-zinc-950: #111418;
+}
+
+/* Sage: garden green on warm stone */
+:root[data-palette="sage"] {
+  --color-emerald-50: #f0f8f1;
+  --color-emerald-100: #dbeede;
+  --color-emerald-200: #b9ddbf;
+  --color-emerald-300: #90c498;
+  --color-emerald-400: #6ba674;
+  --color-emerald-500: #548a5a;
+  --color-emerald-600: #447147;
+  --color-emerald-700: #375a38;
+  --color-emerald-800: #2e482d;
+  --color-emerald-900: #273d26;
+  --color-emerald-950: #162414;
+  --color-sky-50: #f0f8f1;
+  --color-sky-100: #dbeede;
+  --color-sky-200: #b9ddbf;
+  --color-sky-300: #90c498;
+  --color-sky-400: #6ba674;
+  --color-sky-500: #548a5a;
+  --color-sky-600: #447147;
+  --color-sky-700: #375a38;
+  --color-sky-800: #2e482d;
+  --color-sky-900: #273d26;
+  --color-sky-950: #162414;
+  --color-amber-50: #fdf9ed;
+  --color-amber-100: #fbefd1;
+  --color-amber-200: #f7dba0;
+  --color-amber-300: #f5c266;
+  --color-amber-400: #f4a833;
+  --color-amber-500: #ed8e00;
+  --color-amber-600: #d17000;
+  --color-amber-700: #ad5400;
+  --color-amber-800: #8d4100;
+  --color-amber-900: #743607;
+  --color-amber-950: #431a01;
+  --color-orange-50: #fdf9ed;
+  --color-orange-100: #fbefd1;
+  --color-orange-200: #f7dba0;
+  --color-orange-300: #f5c266;
+  --color-orange-400: #f4a833;
+  --color-orange-500: #ed8e00;
+  --color-orange-600: #d17000;
+  --color-orange-700: #ad5400;
+  --color-orange-800: #8d4100;
+  --color-orange-900: #743607;
+  --color-orange-950: #431a01;
+  --color-zinc-50: #f7f6f5;
+  --color-zinc-100: #f0eeeb;
+  --color-zinc-200: #e0ddd9;
+  --color-zinc-300: #c6c2bc;
+  --color-zinc-400: #9e9a92;
+  --color-zinc-500: #7c766e;
+  --color-zinc-600: #615d55;
+  --color-zinc-700: #4c4842;
+  --color-zinc-800: #34312c;
+  --color-zinc-900: #23201c;
+  --color-zinc-950: #161411;
+}
+
+/* Plum: violet with honey gold */
+:root[data-palette="plum"] {
+  --color-emerald-50: #f7f3ff;
+  --color-emerald-100: #ede2ff;
+  --color-emerald-200: #ddc5ff;
+  --color-emerald-300: #c6a1f4;
+  --color-emerald-400: #aa7ddd;
+  --color-emerald-500: #8f63be;
+  --color-emerald-600: #754f9c;
+  --color-emerald-700: #5e407c;
+  --color-emerald-800: #4c3463;
+  --color-emerald-900: #402b53;
+  --color-emerald-950: #261833;
+  --color-sky-50: #f7f3ff;
+  --color-sky-100: #ede2ff;
+  --color-sky-200: #ddc5ff;
+  --color-sky-300: #c6a1f4;
+  --color-sky-400: #aa7ddd;
+  --color-sky-500: #8f63be;
+  --color-sky-600: #754f9c;
+  --color-sky-700: #5e407c;
+  --color-sky-800: #4c3463;
+  --color-sky-900: #402b53;
+  --color-sky-950: #261833;
+  --color-amber-50: #fdf9ed;
+  --color-amber-100: #faefd1;
+  --color-amber-200: #f6dca0;
+  --color-amber-300: #f3c365;
+  --color-amber-400: #f2a930;
+  --color-amber-500: #ea9000;
+  --color-amber-600: #ce7200;
+  --color-amber-700: #aa5600;
+  --color-amber-800: #8b4200;
+  --color-amber-900: #733703;
+  --color-amber-950: #421a00;
+  --color-orange-50: #fdf9ed;
+  --color-orange-100: #faefd1;
+  --color-orange-200: #f6dca0;
+  --color-orange-300: #f3c365;
+  --color-orange-400: #f2a930;
+  --color-orange-500: #ea9000;
+  --color-orange-600: #ce7200;
+  --color-orange-700: #aa5600;
+  --color-orange-800: #8b4200;
+  --color-orange-900: #733703;
+  --color-orange-950: #421a00;
+  --color-zinc-50: #f7f6f8;
+  --color-zinc-100: #efedf0;
+  --color-zinc-200: #dfdce1;
+  --color-zinc-300: #c6c1c8;
+  --color-zinc-400: #9e98a1;
+  --color-zinc-500: #7b757e;
+  --color-zinc-600: #615b64;
+  --color-zinc-700: #4c474e;
+  --color-zinc-800: #333035;
+  --color-zinc-900: #221f24;
+  --color-zinc-950: #151316;
+}
+
+/* Graphite: calm slate, almost monochrome */
+:root[data-palette="graphite"] {
+  --color-emerald-50: #f0f6ff;
+  --color-emerald-100: #dde9fb;
+  --color-emerald-200: #c5d3e7;
+  --color-emerald-300: #a3b6d2;
+  --color-emerald-400: #8297b7;
+  --color-emerald-500: #687d9a;
+  --color-emerald-600: #54657e;
+  --color-emerald-700: #445165;
+  --color-emerald-800: #364152;
+  --color-emerald-900: #2e3744;
+  --color-emerald-950: #19202a;
+  --color-sky-50: #f0f6ff;
+  --color-sky-100: #dde9fb;
+  --color-sky-200: #c5d3e7;
+  --color-sky-300: #a3b6d2;
+  --color-sky-400: #8297b7;
+  --color-sky-500: #687d9a;
+  --color-sky-600: #54657e;
+  --color-sky-700: #445165;
+  --color-sky-800: #364152;
+  --color-sky-900: #2e3744;
+  --color-sky-950: #19202a;
+  --color-amber-50: #fff8ec;
+  --color-amber-100: #ffedd0;
+  --color-amber-200: #ffd89e;
+  --color-amber-300: #ffbd63;
+  --color-amber-400: #ffa133;
+  --color-amber-500: #f7860f;
+  --color-amber-600: #db6708;
+  --color-amber-700: #b54b0b;
+  --color-amber-800: #923b10;
+  --color-amber-900: #783211;
+  --color-amber-950: #451705;
+  --color-orange-50: #fff8ec;
+  --color-orange-100: #ffedd0;
+  --color-orange-200: #ffd89e;
+  --color-orange-300: #ffbd63;
+  --color-orange-400: #ffa133;
+  --color-orange-500: #f7860f;
+  --color-orange-600: #db6708;
+  --color-orange-700: #b54b0b;
+  --color-orange-800: #923b10;
+  --color-orange-900: #783211;
+  --color-orange-950: #451705;
+  --color-zinc-50: #f6f7f7;
+  --color-zinc-100: #edeeef;
+  --color-zinc-200: #dcdedf;
+  --color-zinc-300: #c1c3c6;
+  --color-zinc-400: #989b9e;
+  --color-zinc-500: #75777b;
+  --color-zinc-600: #5b5e61;
+  --color-zinc-700: #47494c;
+  --color-zinc-800: #303133;
+  --color-zinc-900: #202122;
+  --color-zinc-950: #131415;
+}

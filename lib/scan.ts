@@ -13,15 +13,19 @@ export type ReceiptMeta = Omit<ScanResult, "items">;
  * temporary   server/AI busy, timeout, expired login: retry later with backoff
  * unreadable  the AI couldn't find items: retry once, then ask the user
  * rejected    bad request (e.g. too large): don't retry
+ * limited     today's scan allowance is used up: wait until retryAt (never counts as a failed attempt)
  */
-export type ScanErrorKind = "offline" | "temporary" | "unreadable" | "rejected";
+export type ScanErrorKind = "offline" | "temporary" | "unreadable" | "rejected" | "limited";
 
 export class ScanError extends Error {
   kind: ScanErrorKind;
-  constructor(kind: ScanErrorKind, message: string) {
+  /** For "limited": when the allowance resets (ms since epoch). */
+  retryAt?: number;
+  constructor(kind: ScanErrorKind, message: string, retryAt?: number) {
     super(message);
     this.name = "ScanError";
     this.kind = kind;
+    this.retryAt = retryAt;
   }
 }
 
@@ -57,9 +61,15 @@ export async function scanReceipt(image: Blob, opts: { today?: string } = {}): P
     clearTimeout(timer);
   }
 
-  const json = (await res.json().catch(() => null)) as (ScanResult & { error?: string }) | null;
+  const json = (await res.json().catch(() => null)) as
+    | (ScanResult & { error?: string; code?: string; resets_at?: string })
+    | null;
   const message = json?.error;
 
+  if (res.status === 429 && json?.code === "daily_limit") {
+    const at = Date.parse(json.resets_at ?? "");
+    throw new ScanError("limited", message ?? "Today's scan limit is reached", Number.isFinite(at) ? at : Date.now() + 3_600_000);
+  }
   if (res.status === 401) throw new ScanError("temporary", "Waiting to sign in again");
   if (res.status === 502) throw new ScanError("unreadable", message ?? "Couldn't read this receipt");
   if (res.status >= 500 || res.status === 408 || res.status === 429 || (!res.ok && !json))

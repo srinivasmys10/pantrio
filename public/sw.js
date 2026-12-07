@@ -12,14 +12,14 @@
  *
  * Bump VERSION when you change this file's caching logic; old caches are deleted.
  */
-const VERSION = "v5";
+const VERSION = "v16";
 const LOCAL = ["localhost", "127.0.0.1", "[::1]"].includes(self.location.hostname);
 const PAGES_CACHE = `pp-pages-${VERSION}`;
 const ASSET_CACHE = `pp-assets-${VERSION}`;
 const STATIC_CACHE = "pp-static";
 const KEEP = [PAGES_CACHE, ASSET_CACHE, STATIC_CACHE];
 
-const PAGES = ["/", "/kitchen", "/store", "/scan", "/shopping", "/recipes", "/spending", "/household", "/check-in"];
+const PAGES = ["/", "/kitchen", "/store", "/scan", "/shopping", "/recipes", "/spending", "/settings", "/check-in"];
 const ASSETS = ["/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 const NETWORK_TIMEOUT_MS = 3000;
 const MAX_STATIC_ENTRIES = 400;

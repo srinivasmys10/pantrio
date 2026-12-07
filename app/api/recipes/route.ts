@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
+import { providerBusy, takeAiQuota } from "@/lib/ai-limits";
 import { RECIPE_TAGS, pickIngredients } from "@/lib/recipes-core";
 import { levelLabel } from "@/lib/stock";
 import type { Item, RecipeIngredient } from "@/lib/types";
@@ -116,6 +117,10 @@ export async function POST(req: Request) {
 
   const prompt = buildPrompt({ count, prefs, locale, freshLines, stapleLines, otherLines, recentTitles, freshIsRecent: pick.freshIsRecent });
 
+  // Daily allowance per person (lib/ai-limits.ts)
+  const quota = await takeAiQuota(auth.user.id, "recipes");
+  if (!quota.ok) return quota.response;
+
   let parsed: unknown;
   try {
     const ai = new GoogleGenAI({ apiKey });
@@ -132,8 +137,8 @@ export async function POST(req: Request) {
     parsed = JSON.parse(res.text ?? "{}");
   } catch (err) {
     console.error("recipe generation failed", err);
-    const status = (err as { status?: number } | null)?.status;
-    const busy = status === 429 || status === 500 || status === 503 || status === 504;
+    const busy = providerBusy(err);
+    if (busy) await quota.giveBack(); // nothing was generated, so it doesn't count
     return NextResponse.json(
       { error: busy ? "The recipe helper is busy. Try again in a minute." : "Couldn't come up with recipes. Try again." },
       { status: busy ? 503 : 502 },

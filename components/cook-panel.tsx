@@ -29,11 +29,17 @@ export function CookPanel({
   kitchen,
   onBack,
   onDone,
+  onCooked,
+  onUndo,
 }: {
   recipe: Recipe;
   kitchen: KitchenIndex;
   onBack: () => void;
   onDone: () => void;
+  /** Also runs when confirmed, e.g. to tick the dish off the weekly menu. */
+  onCooked?: () => void;
+  /** Runs when the toast's Undo is tapped. */
+  onUndo?: () => void;
 }) {
   const inv = useInventory();
   const shopping = useShoppingActions();
@@ -69,6 +75,7 @@ export function CookPanel({
 
     const savedNow = save && !recipe.saved;
     recipes.cooked(recipe, savedNow);
+    onCooked?.();
 
     const parts = [usedUp.length && `${usedUp.length} used up`, some && `${some} with some left`].filter(Boolean);
     toast.success("Enjoy your meal! 🍽️", {
@@ -87,6 +94,7 @@ export function CookPanel({
           before.forEach((item) => inv.restore(item));
           usedUp.forEach((id) => shopping.removeAutoFor(id));
           recipes.uncooked(recipe, savedNow);
+          onUndo?.();
           toast("Undone", { id: "pp-cooked" });
         },
       },

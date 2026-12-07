@@ -159,6 +159,7 @@ create table if not exists public.recipes (
   saved_at      timestamptz,
   cooked_count  int not null default 0,                          -- times someone said "I cooked this"
   last_cooked_at timestamptz,
+  source        text not null default 'ai' check (source in ('ai', 'dictated', 'photo')),  -- dictated / photo = your own recipe
   created_at    timestamptz not null default now()
 );
 
@@ -188,6 +189,11 @@ create index if not exists items_household_barcode_idx on public.items (househol
 alter table public.recipes
   add column if not exists cooked_count int not null default 0,
   add column if not exists last_cooked_at timestamptz;
+
+-- Your own recipes (dictated, typed or from a photo), as opposed to suggested ideas
+alter table public.recipes add column if not exists source text not null default 'ai';
+alter table public.recipes drop constraint if exists recipes_source_check;
+alter table public.recipes add constraint recipes_source_check check (source in ('ai', 'dictated', 'photo'));
 
 alter table public.item_aliases drop constraint if exists item_aliases_pkey;
 
@@ -298,6 +304,101 @@ create trigger aliases_touch before update on public.item_aliases
   for each row execute function public.touch_updated_at();
 
 -- =====================================================================
+-- Weekly menu: one row per dish on a day, shared by the household
+-- =====================================================================
+create table if not exists public.meal_plan (
+  id            uuid primary key default gen_random_uuid(),
+  household_id  uuid not null default public.my_household_id() references public.households on delete cascade,
+  day           date not null,                                           -- a calendar day, no time: the same for everyone
+  meals         text[] not null default '{lunch,dinner}'                 -- not chosen = one dish for lunch and dinner
+                check (cardinality(meals) between 1 and 3 and meals <@ array['breakfast', 'lunch', 'dinner']),
+  kind          text not null default 'recipe' check (kind in ('recipe', 'custom', 'leftovers', 'eating_out')),
+  recipe_id     uuid references public.recipes on delete set null,      -- the dish stays if the recipe is deleted
+  title         text not null check (char_length(title) between 1 and 120),  -- copied, so the plan reads right without the recipe
+  emoji         text,
+  note          text check (char_length(note) <= 200),
+  position      int not null default 0,                                  -- order within the day
+  cook_id       uuid references auth.users on delete set null,           -- who's cooking (later)
+  cooked_at     timestamptz,                                             -- when someone said "I cooked this" (later)
+  added_by      uuid default auth.uid() references auth.users on delete set null,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index if not exists meal_plan_household_day_idx on public.meal_plan (household_id, day);
+create index if not exists meal_plan_recipe_idx on public.meal_plan (recipe_id) where recipe_id is not null;
+
+drop trigger if exists meal_plan_touch on public.meal_plan;
+create trigger meal_plan_touch before update on public.meal_plan
+  for each row execute function public.touch_updated_at();
+
+-- A dish can only link to a recipe from its own household (otherwise it's kept as a plain dish)
+create or replace function public.meal_plan_check_recipe() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.recipe_id is not null
+     and not exists (select 1 from recipes r where r.id = new.recipe_id and r.household_id = new.household_id) then
+    new.recipe_id := null;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists meal_plan_check_recipe on public.meal_plan;
+create trigger meal_plan_check_recipe before insert or update of recipe_id, household_id on public.meal_plan
+  for each row execute function public.meal_plan_check_recipe();
+
+alter table public.meal_plan enable row level security;
+drop policy if exists "household meal plan" on public.meal_plan;
+create policy "household meal plan" on public.meal_plan for all to authenticated
+  using (household_id = (select public.my_household_id()))
+  with check (household_id = (select public.my_household_id()));
+
+do $$
+begin
+  alter publication supabase_realtime add table public.meal_plan;
+exception when duplicate_object then null;
+end $$;
+
+-- Links between rows stay inside one household. Someone could otherwise point their purchase or
+-- shopping-list entry at another household's item or receipt (if they knew its id), and the usage
+-- learning would then change that household's item. Unknown links are dropped (set to null).
+-- Only checked for changes made through the app (API role 'authenticated'); the internal functions
+-- that move data between households run as the database owner and skip it.
+-- Runs as the caller, so the lookups only see the caller's own household anyway.
+create or replace function public.keep_links_in_household() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if current_user not in ('authenticated', 'anon') then
+    return new;
+  end if;
+
+  if tg_table_name in ('purchases', 'shopping_list') then
+    if new.item_id is not null
+       and not exists (select 1 from items i where i.id = new.item_id and i.household_id = new.household_id) then
+      new.item_id := null;
+    end if;
+  end if;
+
+  if tg_table_name in ('purchases', 'items') then
+    if new.receipt_id is not null
+       and not exists (select 1 from receipts r where r.id = new.receipt_id and r.household_id = new.household_id) then
+      new.receipt_id := null;
+    end if;
+  end if;
+
+  return new;
+end $$;
+
+drop trigger if exists keep_links_in_household on public.purchases;
+create trigger keep_links_in_household before insert or update of item_id, receipt_id, household_id on public.purchases
+  for each row execute function public.keep_links_in_household();
+drop trigger if exists keep_links_in_household on public.shopping_list;
+create trigger keep_links_in_household before insert or update of item_id, household_id on public.shopping_list
+  for each row execute function public.keep_links_in_household();
+drop trigger if exists keep_links_in_household on public.items;
+create trigger keep_links_in_household before insert or update of receipt_id, household_id on public.items
+  for each row execute function public.keep_links_in_household();
+
+-- =====================================================================
 -- 6. Row Level Security: you only ever see your own household's data
 -- =====================================================================
 alter table public.households        enable row level security;
@@ -386,16 +487,90 @@ exception when duplicate_object then null;
 end $$;
 
 -- =====================================================================
--- 8. Private storage for receipt photos (stored as <user_id>/<receipt_id>.jpg)
+-- 8. Private storage for receipt photos (stored as <receipt_id>.jpg)
 -- =====================================================================
 insert into storage.buckets (id, name, public)
 values ('receipts', 'receipts', false)
 on conflict (id) do nothing;
 
+-- Photos only, at most 8 MB each (the app uploads compressed JPEGs of about 1 MB)
+update storage.buckets
+   set file_size_limit = 8388608,
+       allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']
+ where id = 'receipts';
+
+-- The receipt a photo belongs to, from its file name.
+-- Works for "<receipt_id>.jpg" and for "<user_id>/<receipt_id>.jpg" (photos from earlier versions).
+create or replace function public.receipt_file_id(p_name text) returns uuid
+language sql immutable set search_path = public as $$
+  select substring(p_name from '([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\.jpg$')::uuid
+$$;
+
+-- Internal (clean-up only): which household a photo belongs to, or null if its receipt is gone.
+create or replace function public.receipt_file_household(p_name text) returns uuid
+language sql stable security definer set search_path = public as $$
+  select r.household_id from public.receipts r where r.id = public.receipt_file_id(p_name)
+$$;
+
+-- For the access rules: is this photo's receipt in your household? Access follows the receipt,
+-- so a photo moves with its receipt when someone joins and brings their items.
+-- Answers yes or no only, so it can't be used to find out which household a receipt is in.
+create or replace function public.can_access_receipt_file(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.receipts r
+     where r.id = public.receipt_file_id(p_name)
+       and r.household_id = public.my_household_id()
+  )
+$$;
+
 drop policy if exists "own receipt files" on storage.objects;
-create policy "own receipt files" on storage.objects for all to authenticated
-  using (bucket_id = 'receipts' and (storage.foldername(name))[1] = (select auth.uid())::text)
-  with check (bucket_id = 'receipts' and (storage.foldername(name))[1] = (select auth.uid())::text);
+drop policy if exists "household receipt files" on storage.objects;
+drop policy if exists "household receipt uploads" on storage.objects;
+drop policy if exists "household receipt deletes" on storage.objects;
+
+-- Everyone in the household can see and delete its receipt photos
+create policy "household receipt files" on storage.objects for select to authenticated
+  using (bucket_id = 'receipts' and public.can_access_receipt_file(name));
+create policy "household receipt deletes" on storage.objects for delete to authenticated
+  using (bucket_id = 'receipts' and public.can_access_receipt_file(name));
+-- New photos: named after a receipt in your household, nothing else
+create policy "household receipt uploads" on storage.objects for insert to authenticated
+  with check (bucket_id = 'receipts'
+              and name ~ '^[0-9a-f-]{36}\.jpg$'
+              and public.can_access_receipt_file(name));
+
+-- Photos waiting to be deleted. Files can only be removed through the Storage API, so the database
+-- lists them here and /api/storage-cleanup removes them. The app itself can't read this table.
+create table if not exists public.storage_trash (
+  path        text primary key,
+  trashed_at  timestamptz not null default now()
+);
+alter table public.storage_trash enable row level security;
+
+-- A deleted receipt (by hand, "Start fresh", or its household being deleted) takes its photo with it.
+-- Only that receipt's own photo: image_path can be edited from the app, so it's never trusted
+-- as a path to delete (otherwise it could point at another household's photo).
+create or replace function public.receipts_trash_photo() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into storage_trash (path) values (old.id::text || '.jpg') on conflict (path) do nothing;
+  if old.image_path is not null and public.receipt_file_id(old.image_path) = old.id
+     and old.image_path ~ '^([0-9a-f-]{36}/)?[0-9a-f-]{36}\.jpg$' then
+    insert into storage_trash (path) values (old.image_path) on conflict (path) do nothing;
+  end if;
+  return null;
+end $$;
+
+drop trigger if exists receipts_trash_photo on public.receipts;
+create trigger receipts_trash_photo after delete on public.receipts
+  for each row execute function public.receipts_trash_photo();
+
+-- Photos whose receipt was deleted before this existed
+insert into public.storage_trash (path)
+select o.name from storage.objects o
+ where o.bucket_id = 'receipts' and public.receipt_file_household(o.name) is null
+on conflict (path) do nothing;
 
 -- =====================================================================
 -- 9. Functions the app calls
@@ -534,7 +709,7 @@ create or replace function public.move_household_data(p_from uuid, p_to uuid) re
 language plpgsql security definer set search_path = public as $$
 begin
   create temp table if not exists _pp_merge (old_id uuid primary key, target_id uuid not null) on commit drop;
-  delete from _pp_merge;
+  truncate _pp_merge;   -- not `delete from _pp_merge;`: Supabase's pg_safeupdate rejects DELETE without WHERE
 
   insert into _pp_merge (old_id, target_id)
   select distinct on (o.id) o.id, t.id
@@ -555,6 +730,7 @@ begin
    where t.id = s.target_id;
 
   update purchases p set item_id = m.target_id from _pp_merge m where p.item_id = m.old_id;
+  update shopping_list s set item_id = m.target_id from _pp_merge m where s.item_id = m.old_id;
   delete from items where id in (select old_id from _pp_merge);
 
   update items     set household_id = p_to where household_id = p_from;
@@ -562,6 +738,7 @@ begin
   update purchases set household_id = p_to where household_id = p_from;
   update shopping_list set household_id = p_to where household_id = p_from;
   update recipes set household_id = p_to where household_id = p_from;
+  update meal_plan set household_id = p_to where household_id = p_from;   -- after recipes, so dishes keep their links
 
   insert into item_aliases (household_id, raw_text, user_id, name, category, location, updated_at)
   select p_to, raw_text, user_id, name, category, location, updated_at
@@ -579,6 +756,39 @@ language sql security definer set search_path = public as $$
      and not exists (select 1 from household_members
                       where household_id = p_household and role = 'owner');
 $$;
+
+-- Whenever someone stops being a member (left, joined elsewhere, was removed, or deleted their account):
+-- an empty household is deleted, and a household that lost its owner gets a new one.
+create or replace function public.household_members_after_delete() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from household_members where household_id = old.household_id) then
+    delete from households where id = old.household_id;       -- nobody left
+  elsif old.role = 'owner' then
+    perform public.promote_next_owner(old.household_id);      -- hand over ownership
+  end if;
+  return null;
+end $$;
+
+drop trigger if exists household_members_cleanup on public.household_members;
+create trigger household_members_cleanup after delete on public.household_members
+  for each row execute function public.household_members_after_delete();
+
+-- Repair households affected before the trigger existed
+do $$
+declare r record;
+begin
+  for r in select h.id from public.households h
+            where exists     (select 1 from public.household_members m where m.household_id = h.id)
+              and not exists (select 1 from public.household_members m where m.household_id = h.id and m.role = 'owner')
+  loop
+    perform public.promote_next_owner(r.id);
+  end loop;
+
+  -- Households nobody belongs to can't be reached by anyone, nor can their data
+  delete from public.households h
+   where not exists (select 1 from public.household_members m where m.household_id = h.id);
+end $$;
 
 -- Join with an invite code. If you were alone in your old household you can bring your items along.
 create or replace function public.join_household(p_code text, p_bring_items boolean default true) returns uuid
@@ -748,11 +958,14 @@ begin
   end loop;
 end $$;
 
--- Deletes recipe ideas that weren't saved, 8 weeks after they were suggested. Returns how many.
+-- Deletes recipe ideas that weren't saved, 8 weeks after they were suggested, unless they're on the menu. Returns how many.
 create or replace function public.purge_old_recipes() returns int
 language sql security definer set search_path = public as $$
   with gone as (
-    delete from recipes where not saved and created_at < now() - interval '56 days' returning 1
+    delete from recipes where not saved and created_at < now() - interval '56 days'
+      and source = 'ai'                                                            -- your own recipes are never cleaned up
+      and not exists (select 1 from meal_plan m where m.recipe_id = recipes.id)   -- planned dishes keep their recipe
+    returning 1
   )
   select count(*)::int from gone
 $$;
@@ -778,6 +991,64 @@ exception when others then
 end $$;
 
 -- =====================================================================
+-- AI usage limits: how many AI calls each person can make per day
+-- =====================================================================
+-- Only the server (service role key) reads or changes this. The app can't see it.
+create table if not exists public.ai_usage (
+  user_id  uuid not null references auth.users on delete cascade,
+  day      date not null,
+  kind     text not null check (kind in ('scan', 'recipes', 'command', 'dictate')),
+  calls    int  not null default 0,
+  primary key (user_id, day, kind)
+);
+create index if not exists ai_usage_day_idx on public.ai_usage (day);
+-- Databases created before recipe dictation: allow its counter too
+alter table public.ai_usage drop constraint if exists ai_usage_kind_check;
+alter table public.ai_usage add constraint ai_usage_kind_check check (kind in ('scan', 'recipes', 'command', 'dictate'));
+alter table public.ai_usage enable row level security;   -- no policies on purpose
+
+-- Takes one call from today's allowance. Returns {ok, reason, used, limit, resets_at}.
+-- p_global_limit (optional) caps everyone together, so lots of new accounts can't run up the bill.
+-- That cap isn't locked across people, so a burst of simultaneous calls can go a few over it.
+create or replace function public.ai_quota_take(
+  p_user uuid, p_kind text, p_limit int, p_global_limit int default null, p_tz text default 'UTC'
+) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  v_day    date := (now() at time zone p_tz)::date;
+  v_resets timestamptz := ((v_day + 1)::timestamp at time zone p_tz);   -- next midnight in p_tz
+  v_used   int;
+  v_total  int;
+begin
+  insert into ai_usage (user_id, day, kind) values (p_user, v_day, p_kind)
+  on conflict (user_id, day, kind) do nothing;
+  -- Locks this person's counter, so two calls at once can't both take the last one
+  select calls into v_used from ai_usage where user_id = p_user and day = v_day and kind = p_kind for update;
+
+  if v_used >= p_limit then
+    return json_build_object('ok', false, 'reason', 'user', 'used', v_used, 'limit', p_limit, 'resets_at', v_resets);
+  end if;
+
+  if p_global_limit is not null then
+    select coalesce(sum(calls), 0) into v_total from ai_usage where day = v_day;
+    if v_total >= p_global_limit then
+      return json_build_object('ok', false, 'reason', 'global', 'used', v_used, 'limit', p_limit, 'resets_at', v_resets);
+    end if;
+  end if;
+
+  update ai_usage set calls = calls + 1 where user_id = p_user and day = v_day and kind = p_kind;
+  delete from ai_usage where user_id = p_user and day < v_day - 90;   -- old counters
+  return json_build_object('ok', true, 'used', v_used + 1, 'limit', p_limit, 'resets_at', v_resets);
+end $$;
+
+-- Gives a call back when the AI provider was busy (nothing was done, so it shouldn't count)
+create or replace function public.ai_quota_give_back(p_user uuid, p_kind text, p_tz text default 'UTC') returns void
+language sql security definer set search_path = public as $$
+  update ai_usage set calls = greatest(0, calls - 1)
+   where user_id = p_user and kind = p_kind and day = (now() at time zone p_tz)::date;
+$$;
+
+-- =====================================================================
 -- 10. Who can call what
 -- =====================================================================
 revoke all on function public.move_household_data(uuid, uuid) from public, anon, authenticated;
@@ -785,8 +1056,19 @@ revoke all on function public.promote_next_owner(uuid)        from public, anon,
 revoke all on function public.new_invite_code()               from public, anon, authenticated;
 revoke all on function public.refresh_item_usage(uuid)        from public, anon, authenticated;
 revoke all on function public.purchases_usage_trigger()       from public, anon, authenticated;
+revoke all on function public.household_members_after_delete() from public, anon, authenticated;
+revoke all on function public.receipts_trash_photo()          from public, anon, authenticated;
+revoke all on function public.meal_plan_check_recipe()        from public, anon, authenticated;
+revoke all on function public.keep_links_in_household()       from public, anon, authenticated;
+revoke all on function public.ai_quota_take(uuid, text, int, int, text) from public, anon, authenticated;
+revoke all on function public.ai_quota_give_back(uuid, text, text)      from public, anon, authenticated;
+grant execute on function public.ai_quota_take(uuid, text, int, int, text) to service_role;   -- server only
+grant execute on function public.ai_quota_give_back(uuid, text, text)      to service_role;
 
 revoke all on function public.my_household_id()                     from public, anon;
+revoke all on function public.receipt_file_household(text)          from public, anon, authenticated;   -- clean-up only
+revoke all on function public.can_access_receipt_file(text)         from public, anon;
+revoke all on function public.receipt_file_id(text)                 from public, anon;
 revoke all on function public.normalize_invite_code(text)           from public, anon;
 revoke all on function public.default_display_name()                from public, anon;
 revoke all on function public.ensure_household()                    from public, anon;
@@ -803,6 +1085,8 @@ revoke all on function public.mark_recipe_cooked(uuid, uuid, int, boolean) from 
 revoke all on function public.apply_quantity_delta(uuid, uuid, numeric) from public, anon;
 
 grant execute on function public.my_household_id()                     to authenticated;
+grant execute on function public.can_access_receipt_file(text)         to authenticated;   -- used by the storage policies
+grant execute on function public.receipt_file_id(text)                 to authenticated;
 grant execute on function public.normalize_invite_code(text)           to authenticated;
 grant execute on function public.default_display_name()                to authenticated;
 grant execute on function public.ensure_household()                    to authenticated;

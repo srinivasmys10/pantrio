@@ -125,6 +125,15 @@ export const renameHousehold = (name: string) => call<void>("rename_household", 
 export const resetInviteCode = () => call<string>("reset_invite_code");
 export const setDisplayName = (name: string) => call<void>("set_display_name", { p_name: name });
 
+/** Asks the server to delete receipt photos left behind (e.g. after "Start fresh"). Best effort. */
+export async function cleanUpPhotos() {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (token) await fetch("/api/storage-cleanup", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+  } catch {}
+}
+
 /** After joining or leaving: forget the old household's data on this device and load the new one. */
 export function useResetAfterSwitch() {
   const qc = useQueryClient();

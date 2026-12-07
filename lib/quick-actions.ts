@@ -73,7 +73,11 @@ export function useQuickActions() {
      * Runs `fn`, then shows a message with an Undo that reverses everything `fn` changed.
      * `label` can be a function of what `fn` returned.
      */
-    function batch<T>(label: string | ((result: T) => string), fn: () => T, opts: { description?: string } = {}) {
+    function batch<T>(
+      label: string | ((result: T) => string),
+      fn: () => T,
+      opts: { description?: string; extraUndo?: () => (() => void) | null } = {},
+    ) {
       const beforeItems = new Map(items().map((i) => [i.id, i]));
       const beforeList = new Set(shopping.entries().map((e) => e.id));
       const result = fn();
@@ -83,7 +87,8 @@ export function useQuickActions() {
       const changed = after.filter((i) => beforeItems.has(i.id) && beforeItems.get(i.id) !== i).map((i) => beforeItems.get(i.id)!);
       const created = after.filter((i) => !beforeItems.has(i.id));
       const added = shopping.entries().filter((e) => !beforeList.has(e.id));
-      if (!changed.length && !created.length && !added.length) {
+      const extra = opts.extraUndo?.() ?? null; // e.g. dishes put on the weekly menu
+      if (!changed.length && !created.length && !added.length && !extra) {
         toast(text, { id: "pp-quick", description: opts.description });
         return result;
       }
@@ -99,6 +104,7 @@ export function useQuickActions() {
             });
             created.forEach((c) => inv.remove(c.id));
             if (added.length) shopping.removeMany(added);
+            extra?.();
             buzz(6);
             toast("Undone", { id: "pp-quick" });
           },
