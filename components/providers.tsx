@@ -11,6 +11,7 @@ import { PLAN_KEY } from "@/lib/meal-plan";
 import { forgetCachedItems, startSync } from "@/lib/offline";
 import { RECIPES_KEY } from "@/lib/recipes";
 import { SHOPPING_KEY } from "@/lib/shopping";
+import { unfreezeIfIdle } from "@/lib/scroll-lock";
 import { applyTheme, useTheme } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
 import { AppShell } from "./app-shell";
@@ -59,6 +60,12 @@ function SignedIn({ uid, children }: { uid: string; children: ReactNode }) {
   const qc = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
+
+  // Safety net: after moving to another page, the page can always scroll unless a sheet is open.
+  useEffect(() => {
+    const id = setTimeout(unfreezeIfIdle, 300);
+    return () => clearTimeout(id);
+  }, [pathname]);
   const { data: household, isError } = useHousehold();
   // Start syncing once we know the household (or the database hasn't been upgraded yet).
   const ready = !!household || isError;

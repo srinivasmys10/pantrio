@@ -49,7 +49,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh md:pl-64">
       {/* Laptop sidebar */}
-      <aside className="no-scrollbar fixed inset-y-0 left-0 z-30 hidden w-64 flex-col overflow-y-auto border-r border-zinc-200/70 bg-white/80 p-4 backdrop-blur-xl md:flex dark:border-zinc-800 dark:bg-zinc-950/80">
+      <aside className="no-scrollbar fixed inset-y-0 left-0 z-30 hidden w-64 flex-col overflow-y-auto border-r border-zinc-200/70 bg-white p-4 md:flex dark:border-zinc-800 dark:bg-zinc-950">
         <Logo className="px-2 py-1" />
         <Button className="mt-6 w-full justify-start" onClick={() => openCapture()}>
           <Plus className="size-4" /> Add
@@ -132,7 +132,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main className="mx-auto max-w-5xl px-4 pb-32 md:px-8 md:pb-12 md:pt-8">{children}</main>
 
       {/* Phone tab bar: Today · Kitchen · (+) · List · Recipes */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200/70 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden dark:border-zinc-800 dark:bg-zinc-950/90">
+      {/* No blur: a blurred bar over moving content is repainted on every scroll frame, which makes phones stutter */}
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200/70 bg-white/[0.97] pb-[env(safe-area-inset-bottom)] md:hidden dark:border-zinc-800 dark:bg-zinc-950/[0.97]">
         <div className="mx-auto grid h-16 max-w-md grid-cols-5 items-center">
           <TabLink item={byHref("/")} pathname={pathname} />
           <TabLink item={byHref("/kitchen")} pathname={pathname} />

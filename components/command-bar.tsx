@@ -21,6 +21,7 @@ import { ItemPhoto } from "./item-photo";
 import { requestDictation } from "./dictate-recipe";
 import { requestPhotoRecipe } from "./photo-recipe";
 import { PlanPreview } from "./plan-preview";
+import { FADE, useSheetBehaviour } from "./sheet";
 
 const Ctx = createContext<{ openCommand: (text?: string) => void }>({ openCommand: () => {} });
 export const useCommandBar = () => useContext(Ctx);
@@ -53,6 +54,7 @@ export function CommandBarProvider({ children }: { children: ReactNode }) {
 type Option = { id: string; label: string; hint?: string; icon?: LucideIcon; item?: Item; run: () => void };
 
 function CommandBar({ initial, onClose }: { initial: string; onClose: () => void }) {
+  const present = useSheetBehaviour(onClose); // page behind doesn't scroll; Escape closes
   const router = useRouter();
   const { openItem } = useItemDialog();
   const { openCapture } = useCapture();
@@ -160,15 +162,25 @@ function CommandBar({ initial, onClose }: { initial: string; onClose: () => void
 
   return (
     <>
-      <motion.div className="fixed inset-0 z-[70] bg-zinc-950/40 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+      <motion.div
+        className={cn("fixed inset-0 z-[70] bg-zinc-950/45", !present && "pointer-events-none")}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={FADE}
+        onClick={onClose}
+      />
       <motion.div
         role="dialog"
         aria-label="Ask or do anything"
-        initial={{ opacity: 0, y: -10 }}
+        initial={{ opacity: 0, y: -8 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -10 }}
-        transition={{ duration: 0.15 }}
-        className="fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[71] mx-auto max-w-xl overflow-hidden rounded-3xl bg-white shadow-2xl dark:bg-zinc-900 md:top-20"
+        exit={{ opacity: 0, y: -8 }}
+        transition={{ duration: 0.12 }}
+        className={cn(
+          "fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[71] mx-auto max-w-xl overflow-hidden rounded-3xl bg-white shadow-2xl dark:bg-zinc-900 md:top-20",
+          !present && "pointer-events-none",
+        )}
       >
         {plan ? (
           <div className="p-4">

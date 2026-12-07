@@ -12,7 +12,7 @@
  *
  * Bump VERSION when you change this file's caching logic; old caches are deleted.
  */
-const VERSION = "v16";
+const VERSION = "v17";
 const LOCAL = ["localhost", "127.0.0.1", "[::1]"].includes(self.location.hostname);
 const PAGES_CACHE = `pp-pages-${VERSION}`;
 const ASSET_CACHE = `pp-assets-${VERSION}`;
