@@ -148,6 +148,30 @@ export type ListEntry = {
   created_at: string;
 };
 
+/** Weekly menu (meal_plan table). */
+export type Meal = "breakfast" | "lunch" | "dinner";
+export type PlanKind = "recipe" | "custom" | "leftovers" | "eating_out";
+
+export type PlanEntry = {
+  id: string;
+  household_id?: string;
+  day: string; // YYYY-MM-DD, a calendar day
+  meals: Meal[]; // not chosen = ["lunch", "dinner"]: one dish for both
+  kind: PlanKind;
+  recipe_id: string | null; // null for a dish typed in, or if the recipe was deleted
+  title: string; // copied from the recipe, so the plan still reads right without it
+  emoji: string | null;
+  note: string | null;
+  position: number; // order within the day
+  cook_id: string | null;
+  cooked_at: string | null;
+  added_by: string | null;
+  created_at: string;
+  updated_at?: string;
+};
+
+export type PlanPatch = Partial<Pick<PlanEntry, "day" | "meals" | "title" | "emoji" | "note" | "position" | "recipe_id" | "kind" | "cook_id" | "cooked_at">>;
+
 /** One ingredient of a suggested recipe. Whether you have it is worked out live from the kitchen. */
 export type RecipeIngredient = {
   name: string;
@@ -177,7 +201,23 @@ export type Recipe = {
   saved_at: string | null;
   cooked_count: number; // times someone said "I cooked this"
   last_cooked_at: string | null;
+  source?: RecipeSource; // where it came from (older databases: missing = "ai")
   created_at: string;
+};
+
+/** ai: a suggested idea · dictated: your own, said out loud or typed · photo: your own, read from a photo */
+export type RecipeSource = "ai" | "dictated" | "photo";
+
+/** A recipe read from what you dictated, before you check and save it (app/api/recipes/dictate). */
+export type DictatedDraft = {
+  title: string;
+  emoji: string | null;
+  summary: string | null;
+  minutes: number | null;
+  servings: number | null;
+  tags: string[];
+  ingredients: RecipeIngredient[];
+  steps: string[];
 };
 
 export type RecipePrefs = { quick: boolean; vegetarian: boolean; noExtras: boolean };

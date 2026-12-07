@@ -8,6 +8,7 @@ import { useOnline } from "@/lib/offline";
 import { supabase } from "@/lib/supabase";
 import { Button, Input, Label } from "./ui";
 import { Logo } from "./logo";
+import { ThemeToggle } from "./theme-switch";
 
 export function LoginScreen() {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
@@ -50,6 +51,7 @@ export function LoginScreen() {
 
   return (
     <div className="relative grid min-h-dvh place-items-center overflow-hidden px-4">
+      <ThemeToggle className="absolute right-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-10" />
       <div className="pointer-events-none absolute -top-40 left-1/2 size-[36rem] -translate-x-1/2 rounded-full bg-emerald-400/20 blur-3xl" />
       <div className="relative w-full max-w-sm">
         <Logo className="justify-center" />

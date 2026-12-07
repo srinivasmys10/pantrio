@@ -7,17 +7,20 @@ import { RECIPE_TTL_DAYS } from "./recipes-core";
 import { enqueue, readOps, requestSync, uuid, type Op } from "./offline";
 import { isInStock, stockOf } from "./stock";
 import { supabase } from "./supabase";
-import type { Item, Recipe, RecipeIngredient, RecipePrefs } from "./types";
+import type { DictatedDraft, Item, Recipe, RecipeIngredient, RecipePrefs, RecipeSource } from "./types";
 import { addDays, matchesQuery, nameKey, todayISO } from "./utils";
 
 export const RECIPES_KEY = ["recipes"];
 const cacheKey = (uid: string) => `pantrio:recipes:${uid}`;
 
+/** Your own recipe (dictated, typed or from a photo): always kept, can't be "unsaved". */
+export const isOwn = (r: Pick<Recipe, "source">) => r.source === "dictated" || r.source === "photo";
+
 /** Unsaved ideas older than this are hidden (and deleted by the database). */
 export const recipeCutoff = () => addDays(todayISO(), -RECIPE_TTL_DAYS);
 const visible = (list: Recipe[]) => {
   const cutoff = recipeCutoff();
-  return list.filter((r) => r.saved || r.created_at.slice(0, 10) >= cutoff);
+  return list.filter((r) => r.saved || isOwn(r) || r.created_at.slice(0, 10) >= cutoff);
 };
 
 function writeCache(uid: string | undefined, list: Recipe[] | undefined) {
@@ -97,7 +100,7 @@ export function useRecipeActions() {
 
     return {
       /** Asks the AI for new ideas based on what's in the kitchen right now. */
-      async generate(prefs: RecipePrefs): Promise<Recipe[]> {
+      async generate(prefs: RecipePrefs, count?: number): Promise<Recipe[]> {
         needOnline();
         const { data } = await supabase.auth.getSession();
         const token = data.session?.access_token;
@@ -105,13 +108,118 @@ export function useRecipeActions() {
         const res = await fetch("/api/recipes", {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ ...prefs, today: todayISO(), locale: navigator.language || "en-AU" }),
+          body: JSON.stringify({ ...prefs, ...(count ? { count } : {}), today: todayISO(), locale: navigator.language || "en-AU" }),
         });
         const json = (await res.json().catch(() => null)) as { recipes?: Recipe[]; error?: string } | null;
         if (!res.ok) throw new Error(json?.error ?? "Couldn't get recipe ideas. Try again.");
         const list = json?.recipes ?? [];
         set((old) => [...list, ...old.filter((o) => !list.some((n) => n.id === o.id))]);
         return list;
+      },
+
+      /** Reads a recipe you dictated (or typed in your own words). Returns a draft to check; nothing is saved yet. */
+      async readDictated(text: string): Promise<{ recipe: DictatedDraft; unclear: string[] }> {
+        needOnline();
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        if (!token) throw new Error("Please sign in again");
+        const res = await fetch("/api/recipes/dictate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ text, locale: navigator.language || "en-AU" }),
+        });
+        const json = (await res.json().catch(() => null)) as { recipe?: DictatedDraft; unclear?: string[]; error?: string } | null;
+        if (!res.ok || !json?.recipe) throw new Error(json?.error ?? "Couldn't read that recipe. Try again.");
+        return { recipe: json.recipe, unclear: json.unclear ?? [] };
+      },
+
+      /**
+       * Reads a recipe from photos (a cookbook page, a handwritten card). Several photos are pages of
+       * the same recipe, in order. Returns a draft to check; nothing is saved yet.
+       */
+      async readPhotos(photos: Blob[], note?: string): Promise<{ recipe: DictatedDraft; unclear: string[]; others: string[] }> {
+        needOnline();
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        if (!token) throw new Error("Please sign in again");
+        const body = new FormData();
+        photos.forEach((p, i) => body.append("image", p, `page-${i + 1}.jpg`));
+        body.append("locale", navigator.language || "en-AU");
+        if (note?.trim()) body.append("note", note.trim());
+        const res = await fetch("/api/recipes/photo", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body });
+        const json = (await res.json().catch(() => null)) as
+          | { recipe?: DictatedDraft; unclear?: string[]; others?: string[]; error?: string }
+          | null;
+        if (!res.ok || !json?.recipe) {
+          if (res.status === 413 && !json) throw new Error("The photos are too large. Try fewer pages, or one at a time.");
+          throw new Error(json?.error ?? "Couldn't read that photo. Try again.");
+        }
+        return { recipe: json.recipe, unclear: json.unclear ?? [], others: json.others ?? [] };
+      },
+
+      /** Saves your own recipe to the household's saved recipes. */
+      async saveOwn(draft: DictatedDraft, source: Exclude<RecipeSource, "ai"> = "dictated"): Promise<Recipe> {
+        needOnline();
+        const now = new Date().toISOString();
+        const { data, error } = await supabase
+          .from("recipes")
+          .insert({
+            batch_id: uuid(),
+            title: draft.title.trim().slice(0, 120),
+            summary: draft.summary?.trim() || null,
+            emoji: draft.emoji || null,
+            minutes: draft.minutes,
+            servings: draft.servings,
+            ingredients: draft.ingredients,
+            steps: draft.steps,
+            tags: draft.tags,
+            based_on: [],
+            saved: true,
+            saved_at: now,
+            saved_by: uid ?? null,
+            source,
+          })
+          .select("*")
+          .single();
+        if (error) {
+          throw new Error(
+            /source/.test(error.message)
+              ? "Saving your own recipes needs a database update: run the latest supabase/schema.sql in Supabase (safe to re-run)."
+              : error.message,
+          );
+        }
+        const saved = data as Recipe;
+        set((old) => [saved, ...old.filter((o) => o.id !== saved.id)]);
+        return saved;
+      },
+
+      /**
+       * Saves changes to a recipe, for the whole household. Editing an unsaved idea also saves it,
+       * so the changes aren't deleted with it after 8 weeks.
+       */
+      async update(recipe: Recipe, draft: DictatedDraft): Promise<Recipe> {
+        needOnline();
+        const keep = recipe.saved || isOwn(recipe);
+        const patch = {
+          title: draft.title.trim().replace(/\s+/g, " ").slice(0, 120),
+          summary: draft.summary?.trim() || null,
+          emoji: draft.emoji?.trim() || null,
+          minutes: draft.minutes,
+          servings: draft.servings,
+          tags: draft.tags,
+          ingredients: draft.ingredients,
+          steps: draft.steps,
+          ...(keep ? {} : { saved: true, saved_at: new Date().toISOString(), saved_by: uid ?? null }),
+        };
+        set((old) => old.map((r) => (r.id === recipe.id ? { ...r, ...patch } : r)));
+        const { data, error } = await supabase.from("recipes").update(patch).eq("id", recipe.id).select("*").single();
+        if (error || !data) {
+          set((old) => old.map((r) => (r.id === recipe.id ? recipe : r)));
+          throw new Error(error?.code === "PGRST116" ? "This recipe isn't in your household any more." : (error?.message ?? "Try again."));
+        }
+        const updated = data as Recipe;
+        set((old) => old.map((r) => (r.id === updated.id ? updated : r)));
+        return updated;
       },
 
       /** Save keeps a recipe forever; unsave lets it expire 8 weeks after it was suggested. */

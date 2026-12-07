@@ -4,19 +4,22 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Barcode, ChefHat, CornerDownLeft, House, ListChecks, LoaderCircle, PencilLine, Receipt, Refrigerator, Search, ShoppingBasket,
+  Barcode, CalendarDays, Camera, ChefHat, CornerDownLeft, House, ListChecks, LoaderCircle, Mic, PencilLine, Receipt, Refrigerator, Search, ShoppingBasket,
   ShoppingCart, Snowflake, Package, Users, Wallet, type LucideIcon,
 } from "lucide-react";
 import { answerFor } from "@/lib/answer";
 import { looksLikeCommand, planCommand, type Plan } from "@/lib/commands";
 import { useItems } from "@/lib/inventory";
+import { useRecipes } from "@/lib/recipes";
 import { useShoppingList } from "@/lib/shopping";
 import type { Item } from "@/lib/types";
-import { cn, matchesQuery } from "@/lib/utils";
+import { cn, matchesQuery, todayISO } from "@/lib/utils";
 import { AnswerCard } from "./answer-card";
 import { useCapture } from "./capture";
 import { useItemDialog } from "./item-dialog";
 import { ItemPhoto } from "./item-photo";
+import { requestDictation } from "./dictate-recipe";
+import { requestPhotoRecipe } from "./photo-recipe";
 import { PlanPreview } from "./plan-preview";
 
 const Ctx = createContext<{ openCommand: (text?: string) => void }>({ openCommand: () => {} });
@@ -55,6 +58,7 @@ function CommandBar({ initial, onClose }: { initial: string; onClose: () => void
   const { openCapture } = useCapture();
   const { data: items = [] } = useItems();
   const { data: list = [] } = useShoppingList();
+  const { recipes } = useRecipes(); // so "plan butter chicken friday" links to your saved recipe
   const [q, setQ] = useState(initial);
   const [sel, setSel] = useState(0);
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -83,9 +87,12 @@ function CommandBar({ initial, onClose }: { initial: string; onClose: () => void
       { id: "n-list", label: "Shopping list", icon: ShoppingBasket, run: () => go(() => router.push("/shopping")) },
       { id: "n-store", label: "I'm at the shop (store mode)", icon: ShoppingCart, run: () => go(() => router.push("/store")) },
       { id: "n-check", label: "Quick check", icon: ListChecks, run: () => go(() => router.push("/check-in")) },
-      { id: "n-recipes", label: "Recipe ideas", icon: ChefHat, run: () => go(() => router.push("/recipes")) },
+      { id: "n-week", label: "This week's menu", icon: CalendarDays, run: () => go(() => router.push("/recipes?tab=week")) },
+      { id: "n-recipes", label: "Recipe ideas", icon: ChefHat, run: () => go(() => router.push("/recipes?tab=ideas")) },
+      { id: "n-dictate", label: "Dictate a recipe", icon: Mic, run: () => go(() => requestDictation(router.push)) },
+      { id: "n-photo", label: "Add a recipe from a photo", icon: Camera, run: () => go(() => requestPhotoRecipe(router.push)) },
       { id: "n-spending", label: "Spending & prices", icon: Wallet, run: () => go(() => router.push("/spending")) },
-      { id: "n-household", label: "Household", icon: Users, run: () => go(() => router.push("/household")) },
+      { id: "n-household", label: "Household · members and invites", icon: Users, run: () => go(() => router.push("/settings#household")) },
       { id: "n-receipt", label: "Scan a receipt", icon: Receipt, run: () => go(() => openCapture("receipt")) },
       { id: "n-barcode", label: "Scan a barcode", icon: Barcode, run: () => go(() => openCapture("barcode")) },
       { id: "n-add", label: "Add an item by hand", icon: PencilLine, run: () => go(() => openItem()) },
@@ -109,7 +116,7 @@ function CommandBar({ initial, onClose }: { initial: string; onClose: () => void
         icon: CornerDownLeft,
         run: async () => {
           setBusy(true);
-          setPlan(await planCommand(text, items));
+          setPlan(await planCommand(text, items, { recipes, today: todayISO() }));
           setBusy(false);
         },
       });
@@ -125,13 +132,13 @@ function CommandBar({ initial, onClose }: { initial: string; onClose: () => void
         icon: CornerDownLeft,
         run: async () => {
           setBusy(true);
-          setPlan(await planCommand(text, items));
+          setPlan(await planCommand(text, items, { recipes, today: todayISO() }));
           setBusy(false);
         },
       });
     }
     return out;
-  }, [text, command, items, nav, go, openItem]);
+  }, [text, command, items, recipes, nav, go, openItem]);
 
   useEffect(() => setSel(0), [text]);
 

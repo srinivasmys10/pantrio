@@ -1,0 +1,62 @@
+"use client";
+
+import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
+import { setThemePref, useTheme, type ThemePref } from "@/lib/theme";
+import { cn } from "@/lib/utils";
+
+const OPTIONS: { value: ThemePref; label: string; icon: LucideIcon }[] = [
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+  { value: "system", label: "Auto", icon: Monitor },
+];
+
+/** Light · Dark · Auto (follows the device). `compact` shows icons only. */
+export function ThemeSwitch({ compact = false, className }: { compact?: boolean; className?: string }) {
+  const { pref } = useTheme();
+  return (
+    <div role="group" aria-label="Appearance" className={cn("inline-flex rounded-xl bg-zinc-100 p-1 dark:bg-zinc-900", className)}>
+      {OPTIONS.map(({ value, label, icon: Icon }) => {
+        const active = pref === value;
+        return (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={active}
+            aria-label={compact ? `${label} mode` : undefined}
+            title={compact ? (value === "system" ? "Auto: match this device" : `${label} mode`) : undefined}
+            onClick={() => setThemePref(value)}
+            className={cn(
+              "flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition",
+              active
+                ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-700 dark:text-zinc-50"
+                : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200",
+            )}
+          >
+            <Icon className="size-4" />
+            {!compact && label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** One tap between light and dark, for tight spaces. */
+export function ThemeToggle({ className }: { className?: string }) {
+  const { resolved } = useTheme();
+  const next = resolved === "dark" ? "light" : "dark";
+  return (
+    <button
+      type="button"
+      onClick={() => setThemePref(next)}
+      aria-label={`Switch to ${next} mode`}
+      title={`Switch to ${next} mode`}
+      className={cn(
+        "grid size-10 place-items-center rounded-full text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900",
+        className,
+      )}
+    >
+      {resolved === "dark" ? <Sun className="size-5" /> : <Moon className="size-5" />}
+    </button>
+  );
+}

@@ -126,11 +126,11 @@ function ScanScreen() {
     if (reviewId) router.replace("/scan");
   }
 
-  async function saveForLater(image: Blob, reason: string) {
+  async function saveForLater(image: Blob, reason: string, when = "when you're back online") {
     if (!user) return;
     try {
       await enqueueReceipt(user.id, image);
-      toast.success("Receipt saved", { description: `${reason}. It'll be scanned automatically when you're back online.` });
+      toast.success("Receipt saved", { description: `${reason}. It'll be scanned automatically ${when}.` });
     } catch (err) {
       toast.error("Couldn't save the photo", { description: err instanceof Error ? err.message : undefined });
     }
@@ -162,6 +162,11 @@ function ScanScreen() {
       setStage("review");
     } catch (err) {
       reset();
+      if (err instanceof ScanError && err.kind === "limited") {
+        // Daily allowance used up: keep the photo and scan it once the limit resets.
+        await saveForLater(image, "You've reached today's scan limit", "tomorrow");
+        return;
+      }
       if (err instanceof ScanError && (err.kind === "offline" || err.kind === "temporary")) {
         // Weak signal in the store or AI busy: don't make them retake the photo.
         await saveForLater(image, err.kind === "offline" ? "The connection dropped" : "The scanner is busy");
@@ -209,7 +214,7 @@ function ScanScreen() {
           price: r.price != null && r.quantity > 0 ? r.price / r.quantity : null,
         })),
       );
-      if (receiptId && blobRef.current) uploadReceiptPhoto(user.id, receiptId, blobRef.current);
+      if (receiptId && blobRef.current) uploadReceiptPhoto(receiptId, blobRef.current);
       if (queuedId) void removeQueuedReceipt(queuedId);
       void saveAliases(chosen).catch(() => {});
       const ticked = shopping.removeBought(chosen.map((r) => r.name.trim()));
@@ -315,7 +320,7 @@ function ScanScreen() {
                 animate={{ top: "100%" }}
                 transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
               >
-                <div className="absolute inset-x-0 bottom-0 h-0.5 bg-emerald-400 shadow-[0_0_16px_4px_rgba(52,211,153,0.6)]" />
+                <div className="absolute inset-x-0 bottom-0 h-0.5 bg-emerald-400 shadow-[0_0_16px_4px_color-mix(in_oklab,var(--color-emerald-400)_60%,transparent)]" />
               </motion.div>
             </div>
             <ReadingText />
@@ -465,8 +470,9 @@ function MiniSelect({ value, onChange, options }: { value: string; onChange: (v:
 }
 
 /** Uploads the receipt photo in the background so you don't wait for it. */
-function uploadReceiptPhoto(userId: string, receiptId: string, blob: Blob) {
-  const path = `${userId}/${receiptId}.jpg`;
+function uploadReceiptPhoto(receiptId: string, blob: Blob) {
+  // Named after the receipt: everyone who can see the receipt can see its photo (storage policies in schema.sql).
+  const path = `${receiptId}.jpg`;
   void supabase.storage
     .from("receipts")
     .upload(path, blob, { contentType: "image/jpeg" })

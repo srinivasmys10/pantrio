@@ -15,7 +15,7 @@
 
 import { useSyncExternalStore } from "react";
 import { supabase } from "./supabase";
-import type { Item, ItemFields, ListEntry, Purchase } from "./types";
+import type { Item, ItemFields, ListEntry, PlanEntry, PlanPatch, Purchase } from "./types";
 
 /* ---------------------------------------------------------------- online status */
 
@@ -47,16 +47,22 @@ export type Op = { id: string; attempted?: boolean } & (
   | { kind: "list_update"; entryId: string; patch: ListPatch }
   | { kind: "list_delete"; entryId: string }
   | { kind: "recipe_cooked"; recipeId: string; delta: number; saved: boolean | null } // "I cooked this" (or its undo)
+  | { kind: "plan_insert"; row: PlanEntry } // weekly menu
+  | { kind: "plan_update"; entryId: string; patch: PlanPatch; row?: PlanEntry } // row: the dish after the change, so a move shows in its new week
+  | { kind: "plan_delete"; entryId: string }
 );
 
-/** The item or shopping-list entry an operation is about. */
+/** The item, shopping-list entry or menu dish an operation is about. */
 function targetId(o: Op): string {
   switch (o.kind) {
     case "insert":
     case "list_insert":
+    case "plan_insert":
       return o.row.id;
     case "list_update":
     case "list_delete":
+    case "plan_update":
+    case "plan_delete":
       return o.entryId;
     case "recipe_cooked":
       return o.recipeId;
@@ -102,6 +108,9 @@ export function applyOps(items: Item[], ops: Op[]): Item[] {
         break;
       case "purchase":
       case "recipe_cooked":
+      case "plan_insert":
+      case "plan_update":
+      case "plan_delete":
         break; // doesn't change the item list
     }
   }
@@ -169,10 +178,10 @@ export function enqueue(uid: string, op: Op) {
   }
 
   // Deleting something that never reached the server: just forget it.
-  if (op.kind === "delete" || op.kind === "list_delete") {
+  if (op.kind === "delete" || op.kind === "list_delete" || op.kind === "plan_delete") {
     const target = targetId(op);
     const unsent = ops.some(
-      (o) => (o.kind === "insert" || o.kind === "list_insert") && o.row.id === target && !o.attempted,
+      (o) => (o.kind === "insert" || o.kind === "list_insert" || o.kind === "plan_insert") && o.row.id === target && !o.attempted,
     );
     if (unsent) {
       writeOps(uid, ops.filter((o) => targetId(o) !== target));
@@ -300,6 +309,15 @@ function request(op: Op): PromiseLike<Res> {
       return supabase.from("shopping_list").update(op.patch).eq("id", op.entryId);
     case "list_delete":
       return supabase.from("shopping_list").delete().eq("id", op.entryId);
+    case "plan_insert": {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { created_at, updated_at, ...row } = op.row;
+      return supabase.from("meal_plan").insert(row);
+    }
+    case "plan_update":
+      return supabase.from("meal_plan").update(op.patch).eq("id", op.entryId);
+    case "plan_delete":
+      return supabase.from("meal_plan").delete().eq("id", op.entryId);
     case "recipe_cooked":
       return supabase.rpc("mark_recipe_cooked", {
         p_op_id: op.id,

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button, Card, Input } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import {
+  cleanUpPhotos,
   clearPendingInvite,
   formatCode,
   joinHousehold,
@@ -81,7 +82,10 @@ function JoinScreen() {
     try {
       await syncNow();
       if (readOps(user.id).length) throw new Error("Some of your changes haven't synced yet. Try again in a moment.");
-      await joinHousehold(code, alone ? bring : false);
+      // Always send the choice. The database ignores it unless you're the only member, and this
+      // device's member count can be out of date (sending false then would delete your items).
+      await joinHousehold(code, bring);
+      void cleanUpPhotos(); // "Start fresh" deletes your old receipts; this removes their photos
       clearPendingInvite();
       await resetAfterSwitch();
       toast.success(`Welcome to ${preview.name}!`, { description: "You're now sharing one inventory." });
@@ -216,7 +220,7 @@ function JoinScreen() {
           <Button type="submit" size="lg" className="w-full" disabled={normalizeCode(input).length < 6}>
             Continue
           </Button>
-          <Button variant="ghost" className="w-full" onClick={() => leavePage("/household")}>
+          <Button variant="ghost" className="w-full" onClick={() => leavePage("/settings#household")}>
             Back
           </Button>
         </form>

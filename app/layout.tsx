@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Bricolage_Grotesque, Nunito_Sans } from "next/font/google";
 import { Providers } from "@/components/providers";
+import { themeScript } from "@/lib/theme-script";
 import "./globals.css";
 
 const body = Nunito_Sans({ subsets: ["latin"], variable: "--font-nunito", display: "swap" });
@@ -25,7 +26,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en" className={`${body.variable} ${display.variable}`}>
+    // suppressHydrationWarning: the theme script adds the `dark` class before React loads
+    <html lang="en" className={`${body.variable} ${display.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body className="font-sans antialiased">
         <Providers>{children}</Providers>
       </body>

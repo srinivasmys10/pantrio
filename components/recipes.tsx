@@ -3,17 +3,19 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { motion } from "framer-motion";
-import { Bookmark, BookmarkCheck, Check, ChefHat, ChevronRight, Clock, ListPlus, Plus, Trash2, Users, X } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Bookmark, BookmarkCheck, Camera, Check, ChefHat, ChevronRight, Clock, ListPlus, Mic, Pencil, Plus, Trash2, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { RECIPE_TTL_DAYS, TAG_LABEL, freshSignal, pickIngredients } from "@/lib/recipes-core";
-import { summarize, useRecipeActions, type IngredientRow, type KitchenIndex } from "@/lib/recipes";
+import { isOwn, summarize, useRecipeActions, type IngredientRow, type KitchenIndex } from "@/lib/recipes";
 import { isOnList, useShoppingActions, useShoppingList } from "@/lib/shopping";
 import { ago, daysBetween, localDate, trackingOf } from "@/lib/stock";
 import { LOCATION_LABEL, type Item, type Recipe } from "@/lib/types";
 import { cn, titleCase, todayISO } from "@/lib/utils";
 import { CookPanel } from "./cook-panel";
+import { EditRecipeSheet } from "./recipe-form";
+import { useSheetBehaviour } from "./sheet";
 import { Badge, Button } from "./ui";
 
 /* ---------------------------------------------------------------- helpers */
@@ -24,9 +26,9 @@ const listName = (r: IngredientRow) => r.state.item?.name ?? titleCase(r.ing.nam
 export function keptFor(recipe: Recipe) {
   const created = localDate(recipe.created_at) ?? todayISO();
   const left = RECIPE_TTL_DAYS - daysBetween(created, todayISO());
-  if (left <= 1) return "Deleted tomorrow unless saved";
-  if (left < 14) return `Deleted in ${left} days unless saved`;
-  return `Kept for ${Math.floor(left / 7)} more weeks`;
+  if (left <= 1) return "Deleted tomorrow unless saved or on your menu";
+  if (left < 14) return `Deleted in ${left} days unless saved or on your menu`;
+  return `Kept for ${Math.floor(left / 7)} more weeks (longer if it's on your menu)`;
 }
 
 /** Adds ingredients to the shopping list, noting which recipe they're for. */
@@ -53,13 +55,18 @@ function useAddToList() {
   };
 }
 
+/** 🎙️ for dictated recipes, 📷 for ones read from a photo. */
+function OwnIcon({ recipe, className }: { recipe: Pick<Recipe, "source">; className?: string }) {
+  return recipe.source === "photo" ? <Camera className={className} /> : <Mic className={className} />;
+}
+
 function useSaveToggle() {
   const actions = useRecipeActions();
   return async (recipe: Recipe) => {
     try {
       const saved = await actions.toggleSave(recipe);
       toast.success(saved ? "Recipe saved" : "Removed from saved", {
-        description: saved ? "Saved recipes are kept until you delete them." : `It will be deleted ${RECIPE_TTL_DAYS / 7} weeks after it was suggested.`,
+        description: saved ? "Saved recipes are kept until you delete them." : `It will be deleted ${RECIPE_TTL_DAYS / 7} weeks after it was suggested, unless it's on your weekly menu.`,
       });
     } catch (err) {
       toast.error("Couldn't update the recipe", { description: err instanceof Error ? err.message : undefined });
@@ -82,6 +89,15 @@ export function RecipeCard({ recipe, kitchen, onOpen }: { recipe: Recipe; kitche
       animate={{ opacity: 1, y: 0 }}
       className="group relative flex flex-col rounded-3xl border border-zinc-200/80 bg-white p-4 transition hover:border-zinc-300 hover:shadow-lg dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700"
     >
+      {isOwn(recipe) ? (
+        <span
+          title="Your recipe: kept until you delete it"
+          className="absolute right-3 top-3 z-10 grid size-9 place-items-center rounded-full bg-orange-50 text-orange-600 dark:bg-orange-500/10 dark:text-orange-300"
+        >
+          <OwnIcon recipe={recipe} className="size-4" />
+          <span className="sr-only">Your recipe</span>
+        </span>
+      ) : (
       <button
         type="button"
         onClick={(e) => {
@@ -99,6 +115,7 @@ export function RecipeCard({ recipe, kitchen, onOpen }: { recipe: Recipe; kitche
       >
         {recipe.saved ? <BookmarkCheck className="size-5" /> : <Bookmark className="size-5" />}
       </button>
+      )}
 
       <button type="button" onClick={onOpen} className="flex flex-1 flex-col text-left outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 rounded-2xl">
         <div className="flex items-start gap-3 pr-10">
@@ -163,7 +180,20 @@ export function RecipeCard({ recipe, kitchen, onOpen }: { recipe: Recipe; kitche
 
 /* ---------------------------------------------------------------- full recipe */
 
-export function RecipeSheet({ recipe, kitchen, onClose }: { recipe: Recipe; kitchen: KitchenIndex; onClose: () => void }) {
+export function RecipeSheet({
+  recipe,
+  kitchen,
+  onClose,
+  onCooked,
+  onUndoCooked,
+}: {
+  recipe: Recipe;
+  kitchen: KitchenIndex;
+  onClose: () => void;
+  /** Opened from the weekly menu: also tick the dish when "I cooked this" is confirmed (and untick on Undo). */
+  onCooked?: () => void;
+  onUndoCooked?: () => void;
+}) {
   const actions = useRecipeActions();
   const toggleSave = useSaveToggle();
   const addToList = useAddToList();
@@ -172,22 +202,14 @@ export function RecipeSheet({ recipe, kitchen, onClose }: { recipe: Recipe; kitc
   const onList = (r: IngredientRow) => isOnList(list, listName(r));
   const missing = s.toBuy.filter((r) => !onList(r));
   const [view, setView] = useState<"recipe" | "cook">("recipe");
+  const [editing, setEditing] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
   const go = (v: "recipe" | "cook") => {
     setView(v);
     sheetRef.current?.scrollTo({ top: 0 });
   };
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = overflow;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [onClose]);
+  useSheetBehaviour(onClose); // Escape closes it, unless Edit is open on top
 
   async function remove() {
     if (!window.confirm(`Delete “${recipe.title}”?`)) return;
@@ -216,7 +238,7 @@ export function RecipeSheet({ recipe, kitchen, onClose }: { recipe: Recipe; kitc
         <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-zinc-200 sm:hidden dark:bg-zinc-700" />
 
         {view === "cook" ? (
-          <CookPanel recipe={recipe} kitchen={kitchen} onBack={() => go("recipe")} onDone={onClose} />
+          <CookPanel recipe={recipe} kitchen={kitchen} onBack={() => go("recipe")} onDone={onClose} onCooked={onCooked} onUndo={onUndoCooked} />
         ) : (
           <>
 
@@ -261,9 +283,18 @@ export function RecipeSheet({ recipe, kitchen, onClose }: { recipe: Recipe; kitc
           <Button onClick={() => go("cook")}>
             <ChefHat className="size-4" /> I cooked this
           </Button>
-          <Button variant="secondary" onClick={() => void toggleSave(recipe)}>
-            {recipe.saved ? <BookmarkCheck className="size-4 text-emerald-600" /> : <Bookmark className="size-4" />}
-            {recipe.saved ? "Saved" : "Save recipe"}
+          {isOwn(recipe) ? (
+            <span className="inline-flex h-11 items-center gap-2 rounded-xl bg-orange-50 px-4 text-sm font-medium text-orange-800 dark:bg-orange-500/10 dark:text-orange-200">
+              <OwnIcon recipe={recipe} className="size-4" /> Your recipe
+            </span>
+          ) : (
+            <Button variant="secondary" onClick={() => void toggleSave(recipe)}>
+              {recipe.saved ? <BookmarkCheck className="size-4 text-emerald-600" /> : <Bookmark className="size-4" />}
+              {recipe.saved ? "Saved" : "Save recipe"}
+            </Button>
+          )}
+          <Button variant="secondary" onClick={() => setEditing(true)}>
+            <Pencil className="size-4" /> Edit
           </Button>
         </div>
 
@@ -323,21 +354,32 @@ export function RecipeSheet({ recipe, kitchen, onClose }: { recipe: Recipe; kitc
         {/* Method */}
         <section className="mt-7">
           <h3 className="font-semibold">Method</h3>
-          <ol className="mt-3 space-y-3">
-            {recipe.steps.map((step, i) => (
-              <li key={i} className="flex gap-3">
-                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-zinc-100 text-sm font-semibold tabular-nums dark:bg-zinc-800">{i + 1}</span>
-                <p className="pt-0.5 leading-relaxed">{step}</p>
-              </li>
-            ))}
-          </ol>
+          {recipe.steps.length === 0 ? (
+            <p className="mt-2 text-sm text-zinc-500">
+              No steps yet.{" "}
+              <button type="button" onClick={() => setEditing(true)} className="font-semibold text-emerald-700 dark:text-emerald-400">
+                Add them
+              </button>
+            </p>
+          ) : (
+            <ol className="mt-3 space-y-3">
+              {recipe.steps.map((step, i) => (
+                <li key={i} className="flex gap-3">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-zinc-100 text-sm font-semibold tabular-nums dark:bg-zinc-800">{i + 1}</span>
+                  <p className="pt-0.5 leading-relaxed">{step}</p>
+                </li>
+              ))}
+            </ol>
+          )}
         </section>
 
         <div className="mt-7 flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-4 dark:border-zinc-800">
           <Button variant="danger" onClick={remove}>
             <Trash2 className="size-4" /> Delete
           </Button>
-          <p className="flex-1 text-right text-xs text-zinc-500">{recipe.saved ? "Saved: kept until you delete it." : keptFor(recipe)}</p>
+          <p className="flex-1 text-right text-xs text-zinc-500">
+            {isOwn(recipe) ? "Your recipe: kept until you delete it." : recipe.saved ? "Saved: kept until you delete it." : keptFor(recipe)}
+          </p>
           <Button onClick={() => go("cook")}>
             <ChefHat className="size-4" /> I cooked this
           </Button>
@@ -345,6 +387,7 @@ export function RecipeSheet({ recipe, kitchen, onClose }: { recipe: Recipe; kitc
           </>
         )}
       </motion.div>
+      <AnimatePresence>{editing && <EditRecipeSheet key="edit" recipe={recipe} onClose={() => setEditing(false)} />}</AnimatePresence>
     </motion.div>
   );
 }

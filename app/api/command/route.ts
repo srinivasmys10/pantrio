@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
+import { providerBusy, takeAiQuota } from "@/lib/ai-limits";
 
 export const runtime = "nodejs";
 export const maxDuration = 20;
@@ -71,6 +72,10 @@ Rules:
 - name: the product in Title Case without quantities ("2 avocados" → name "Avocados", quantity 2).
 - Put anything you can't turn into an action in not_understood. Never invent actions.`;
 
+  // Daily allowance per person (lib/ai-limits.ts)
+  const quota = await takeAiQuota(auth.user.id, "command");
+  if (!quota.ok) return quota.response;
+
   try {
     const ai = new GoogleGenAI({ apiKey });
     const res = await ai.models.generateContent({
@@ -105,6 +110,7 @@ Rules:
     return NextResponse.json({ actions, notUnderstood });
   } catch (err) {
     console.error("command parse failed", err);
+    if (providerBusy(err)) await quota.giveBack();
     return NextResponse.json({ error: "Couldn't understand that. Try again." }, { status: 502 });
   }
 }

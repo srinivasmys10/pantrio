@@ -11,11 +11,14 @@ import { buzz } from "@/lib/haptics";
 import { useItems } from "@/lib/inventory";
 import { useOnline } from "@/lib/offline";
 import { useQuickActions } from "@/lib/quick-actions";
+import { speechCtor, speechError, type SpeechRec } from "@/lib/speech";
 import type { Item } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { amountText } from "@/lib/answer";
 import { useItemDialog } from "./item-dialog";
 import { FoodDisc, ItemPhoto } from "./item-photo";
+import { requestDictation } from "./dictate-recipe";
+import { requestPhotoRecipe } from "./photo-recipe";
 import { PlanPreview } from "./plan-preview";
 import { Button } from "./ui";
 
@@ -171,6 +174,16 @@ function ReceiptMode({ onClose }: { onClose: () => void }) {
       </button>
       <button type="button" onClick={() => upload.current?.click()} className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-white/80 hover:text-white">
         <ImageUp className="size-4" /> Upload a photo instead
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onClose();
+          requestPhotoRecipe(router.push);
+        }}
+        className="mt-3 text-sm font-semibold text-white underline decoration-white/40 underline-offset-4 hover:decoration-white"
+      >
+        Photographing a recipe? Save it as a recipe
       </button>
     </div>
   );
@@ -408,26 +421,8 @@ function KnownItem({ item, onRescan, onClose }: { item: Item; onRescan: () => vo
 
 /* ---------------------------------------------------------------- voice */
 
-type SpeechResultList = ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }>;
-type SpeechRec = {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  start(): void;
-  stop(): void;
-  abort(): void;
-  onresult: ((e: { resultIndex: number; results: SpeechResultList }) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-};
-
-function speechCtor(): (new () => SpeechRec) | null {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-}
-
 function VoiceMode({ onClose, onType }: { onClose: () => void; onType: () => void }) {
+  const router = useRouter();
   const { data: items = [] } = useItems();
   const online = useOnline();
   const [phase, setPhase] = useState<"idle" | "listening" | "thinking" | "plan" | "error">("idle");
@@ -458,7 +453,7 @@ function VoiceMode({ onClose, onType }: { onClose: () => void; onType: () => voi
       setSaid((finalText + interim).trim());
     };
     r.onerror = (e) => {
-      setError(e.error === "not-allowed" ? "Allow the microphone to use voice." : e.error === "no-speech" ? "Didn't hear anything. Try again." : "Voice didn't work. Try again or type it.");
+      setError(speechError(e.error));
       setPhase("error");
     };
     r.onend = async () => {
@@ -517,6 +512,18 @@ function VoiceMode({ onClose, onType }: { onClose: () => void; onType: () => voi
                 ? error
                 : "Tap and say what you used or need, e.g. “used the last of the milk and add avocados to the list”."}
       </p>
+      {phase === "idle" && (
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            requestDictation(router.push);
+          }}
+          className="mt-4 text-sm font-semibold text-white underline decoration-white/40 underline-offset-4 hover:decoration-white"
+        >
+          Saving a whole recipe? Dictate a recipe
+        </button>
+      )}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
+import { providerBusy, takeAiQuota } from "@/lib/ai-limits";
 import { orderForLocale, parseReceiptDate, type DateOrder } from "@/lib/receipt-date";
 import { CATEGORIES, LOCATIONS, type ScanResult, type StorageLocation } from "@/lib/types";
 
@@ -82,6 +83,10 @@ export async function POST(req: Request) {
 
   const data = Buffer.from(await file.arrayBuffer()).toString("base64");
 
+  // Daily allowance per person (lib/ai-limits.ts). Checked last, so bad requests don't use it up.
+  const quota = await takeAiQuota(auth.user.id, "scan");
+  if (!quota.ok) return quota.response;
+
   try {
     const ai = new GoogleGenAI({ apiKey });
     const res = await ai.models.generateContent({
@@ -104,9 +109,9 @@ export async function POST(req: Request) {
     return NextResponse.json(sanitize(parsed, today, order));
   } catch (err) {
     console.error("scan failed", err);
-    const status = (err as { status?: number } | null)?.status;
-    if (status === 429 || status === 500 || status === 503 || status === 504) {
+    if (providerBusy(err)) {
       // AI provider overloaded or rate-limited: the app will queue the photo and retry later.
+      await quota.giveBack(); // nothing was read, so it doesn't count toward today's scans
       return NextResponse.json({ error: "The scanner is busy. Trying again shortly." }, { status: 503 });
     }
     return NextResponse.json(

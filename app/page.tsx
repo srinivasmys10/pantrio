@@ -9,10 +9,12 @@ import { checkInItems } from "@/components/check-in-banner";
 import { useCommandBar } from "@/components/command-bar";
 import { ItemPhoto } from "@/components/item-photo";
 import { LevelButtons } from "@/components/level-control";
+import { TodayMenu } from "@/components/meal-plan";
 import { Button, buttonClass } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { memberName, useHousehold } from "@/lib/household";
 import { useItems } from "@/lib/inventory";
+import { useWeekPlan, useWeekStart, weekStartOf } from "@/lib/meal-plan";
 import { useQuickActions } from "@/lib/quick-actions";
 import { useReceiptQueue } from "@/lib/receipt-queue";
 import { kitchenIndex, summarize, useRecipes } from "@/lib/recipes";
@@ -46,6 +48,9 @@ export default function TodayPage() {
   const { openCommand } = useCommandBar();
   const { openCapture } = useCapture();
   const kitchen = useMemo(() => kitchenIndex(items), [items]);
+  const weekStart = useWeekStart();
+  const { data: plan } = useWeekPlan(weekStartOf(todayISO(), weekStart));
+  const dinnerPlanned = (plan ?? []).some((e) => e.day === todayISO() && e.meals.includes("dinner"));
   const me = hh?.members.find((m) => m.user_id === user?.id);
   const firstName = me ? memberName(me).split(" ")[0] : user?.email?.split("@")[0];
 
@@ -70,13 +75,16 @@ export default function TodayPage() {
       .filter((x) => x.s.have.some((h) => h.state.item && trackingOf(h.state.item) === "perishable"))
       .sort((a, b) => a.s.toBuy.length - b.s.toBuy.length || b.s.have.length - a.s.have.length)[0];
     const pick = pickIngredients(items, todayISO());
-    if (best) out.push({ k: "recipe", recipe: best.r });
-    else if (pick.freshIsRecent && pick.fresh.length) out.push({ k: "cook", fresh: pick.fresh.slice(0, 3).map((f) => f.item.name) });
+    // Dinner is already on the menu: no need to suggest one.
+    if (!dinnerPlanned) {
+      if (best) out.push({ k: "recipe", recipe: best.r });
+      else if (pick.freshIsRecent && pick.fresh.length) out.push({ k: "cook", fresh: pick.fresh.slice(0, 3).map((f) => f.item.name) });
+    }
 
     const soon = items.filter((i) => isExpiringSoon(i) || (stockOf(i).check === "soon" && trackingOf(i) === "perishable"));
     if (soon.length && out.length < 3) out.push({ k: "use", items: soon.slice(0, 4) });
     return out.slice(0, 3);
-  }, [items, receipts, recipes, kitchen]);
+  }, [items, receipts, recipes, kitchen, dinnerPlanned]);
 
   const toBuy = list.filter((e) => !e.checked).length;
   const shelves = LOCATIONS.filter((l) => l !== "other" || items.some((i) => i.location === "other")).map((loc) => {
@@ -95,28 +103,25 @@ export default function TodayPage() {
       <button
         type="button"
         onClick={() => openCommand()}
-        className="mt-4 flex w-full max-w-xl items-center gap-3 rounded-2xl border border-zinc-200 bg-white px-4 py-3.5 text-left text-zinc-500 transition hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900"
+        className="mt-4 flex w-full items-center gap-3 rounded-2xl border border-zinc-200 bg-white px-4 py-3.5 text-left text-zinc-500 transition hover:border-zinc-300 md:px-5 md:py-4 dark:border-zinc-800 dark:bg-zinc-900"
       >
         <Search className="size-5 shrink-0" />
         <span className="min-w-0 flex-1 truncate">Do I have…? Or tell Pantrio what you did</span>
         <kbd className="hidden rounded-md border border-zinc-200 px-1.5 text-xs sm:block dark:border-zinc-700">⌘K</kbd>
       </button>
 
+      {/* Phones: the menu here and "I'm at the shop" further down. Laptops: side by side, full width. */}
+      <div className="mt-4 grid gap-3 md:grid-cols-2">
+        <TodayMenu className="h-full" />
+        <ShopLink toBuy={toBuy} className="hidden h-full md:flex" />
+      </div>
+
       <div className="mb-3 mt-6 flex items-baseline justify-between">
         <h2 className="font-sans text-base font-extrabold tracking-normal">{cards.length ? "Needs you today" : "Today"}</h2>
       </div>
       <CardStack cards={cards} />
 
-      <Link href="/store" className="mt-5 flex w-full max-w-xl items-center gap-3 rounded-3xl bg-zinc-900 p-4 text-white transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white">
-        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-white">
-          <ShoppingCart className="size-5" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-bold">I&apos;m at the shop</span>
-          <span className="block truncate text-sm opacity-70">{toBuy ? `${toBuy} thing${toBuy === 1 ? "" : "s"} on your list` : "Your list is empty"} · big “Do I have…?” search</span>
-        </span>
-        <ChevronRight className="size-5 shrink-0 opacity-70" />
-      </Link>
+      <ShopLink toBuy={toBuy} className="mt-5 md:hidden" />
 
       <h2 className="mb-3 mt-7 font-sans text-base font-extrabold tracking-normal">Your kitchen</h2>
       {items.length === 0 ? (
@@ -145,6 +150,30 @@ export default function TodayPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/** "I'm at the shop": opens store mode. */
+function ShopLink({ toBuy, className }: { toBuy: number; className?: string }) {
+  return (
+    <Link
+      href="/store"
+      className={cn(
+        "flex w-full items-center gap-3 rounded-3xl bg-zinc-900 p-4 text-white transition hover:bg-zinc-800 md:p-5 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white",
+        className,
+      )}
+    >
+      <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-white">
+        <ShoppingCart className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-bold">I&apos;m at the shop</span>
+        <span className="block truncate text-sm opacity-70">
+          {toBuy ? `${toBuy} thing${toBuy === 1 ? "" : "s"} on your list` : "Your list is empty"} · big “Do I have…?” search
+        </span>
+      </span>
+      <ChevronRight className="size-5 shrink-0 opacity-70" />
+    </Link>
   );
 }
 

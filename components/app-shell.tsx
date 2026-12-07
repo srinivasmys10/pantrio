@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { ChefHat, House, LogOut, Plus, Refrigerator, Search, ShoppingBasket, UserPlus, Users, Wallet, type LucideIcon } from "lucide-react";
+import { ChefHat, House, LogOut, Plus, Refrigerator, Search, Settings, ShoppingBasket, Wallet, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { memberName, useHousehold } from "@/lib/household";
 import { useShoppingList } from "@/lib/shopping";
@@ -24,7 +24,8 @@ const NAV: NavItem[] = [
   { href: "/shopping", label: "Shopping list", short: "List", icon: ShoppingBasket },
   { href: "/recipes", label: "Recipes", short: "Recipes", icon: ChefHat },
   { href: "/spending", label: "Spending & prices", short: "Spending", icon: Wallet },
-  { href: "/household", label: "Household", short: "Household", icon: Users },
+  // Household lives in Settings (Settings → Household)
+  { href: "/settings", label: "Settings", short: "Settings", icon: Settings, match: (p) => p === "/settings" || p === "/household" },
 ];
 const byHref = (h: string) => NAV.find((n) => n.href === h)!;
 const isActive = (n: NavItem, p: string) => (n.match ? n.match(p) : p === n.href);
@@ -48,7 +49,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh md:pl-64">
       {/* Laptop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-zinc-200/70 bg-white/80 p-4 backdrop-blur-xl md:flex dark:border-zinc-800 dark:bg-zinc-950/80">
+      <aside className="no-scrollbar fixed inset-y-0 left-0 z-30 hidden w-64 flex-col overflow-y-auto border-r border-zinc-200/70 bg-white/80 p-4 backdrop-blur-xl md:flex dark:border-zinc-800 dark:bg-zinc-950/80">
         <Logo className="px-2 py-1" />
         <Button className="mt-6 w-full justify-start" onClick={() => openCapture()}>
           <Plus className="size-4" /> Add
@@ -70,7 +71,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Icon className="size-[18px]" />
                 <span className="flex-1">{n.label}</span>
                 {n.href === "/shopping" && toBuy > 0 && <span className="rounded-full bg-amber-500 px-1.5 text-[11px] font-bold tabular-nums text-white">{toBuy}</span>}
-                {n.href === "/household" && members.length > 1 && (
+                {n.href === "/settings" && members.length > 1 && (
                   <span className="flex -space-x-1.5">
                     {members.slice(0, 3).map((m) => (
                       <Avatar key={m.user_id} id={m.user_id} name={memberName(m)} className="size-5 text-[9px] ring-2 ring-white dark:ring-zinc-950" />
@@ -106,10 +107,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Phone header */}
       <header className="flex h-14 items-center justify-between gap-2 px-4 pt-[env(safe-area-inset-top)] md:hidden">
-        <Link href="/" aria-label="Today">
-          <Logo />
+        <Link href="/" aria-label="Today" className="shrink-0">
+          {/* Icon only on small phones, so the header buttons fit */}
+          <Logo textClassName="max-[379px]:hidden" />
         </Link>
-        <div className="flex items-center gap-0.5">
+        <div className="flex min-w-0 items-center gap-0.5 [&>*:not(:first-child)]:shrink-0">
           <SyncStatus />
           <button type="button" aria-label="Search or tell Pantrio" onClick={() => openCommand()} className="grid size-10 place-items-center rounded-full text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900">
             <Search className="size-5" />
@@ -118,19 +120,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Wallet className="size-5" />
           </Link>
           <Link
-            href="/household"
-            aria-label="Household"
-            className={cn("flex h-10 items-center rounded-full px-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-900", pathname === "/household" && "bg-emerald-50 dark:bg-emerald-500/10")}
+            href="/settings"
+            aria-label="Settings"
+            className={cn("grid size-10 place-items-center rounded-full text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900", pathname === "/settings" && "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10")}
           >
-            {members.length > 1 ? (
-              <span className="flex -space-x-2">
-                {members.slice(0, 3).map((m) => (
-                  <Avatar key={m.user_id} id={m.user_id} name={memberName(m)} className="size-7 text-[11px] ring-2 ring-zinc-50 dark:ring-zinc-950" />
-                ))}
-              </span>
-            ) : (
-              <UserPlus className="mx-1 size-5 text-zinc-600 dark:text-zinc-300" />
-            )}
+            <Settings className="size-5" />
           </Link>
         </div>
       </header>
