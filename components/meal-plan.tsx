@@ -60,7 +60,7 @@ import { useOnline } from "@/lib/offline";
 import { kitchenIndex, summarize, useRecipeActions, useRecipes, type KitchenIndex } from "@/lib/recipes";
 import { useShoppingActions, useShoppingList } from "@/lib/shopping";
 import type { Item, Meal, PlanEntry, Recipe, RecipePrefs } from "@/lib/types";
-import { addDays, cn, emojiFor, matchesQuery, nameKey, toISODate, todayISO } from "@/lib/utils";
+import { addDays, cn, containsWords, emojiFor, matchesQuery, nameKey, toISODate, todayISO } from "@/lib/utils";
 import { Avatar } from "./avatar";
 import { CookPanel } from "./cook-panel";
 import { DictateRecipeSheet } from "./dictate-recipe";
@@ -1185,7 +1185,7 @@ function ShopWeekSheet({ shop, fromDay, onClose }: { shop: WeekShopping; fromDay
 function usesItem(r: Recipe, item: Item) {
   const key = nameKey(item.name);
   return r.ingredients.some(
-    (i) => i.item_id === item.id || nameKey(i.name) === key || (!!i.item_name && nameKey(i.item_name) === key) || matchesQuery(item.name, i.name),
+    (i) => i.item_id === item.id || nameKey(i.name) === key || (!!i.item_name && nameKey(i.item_name) === key) || containsWords(item.name, i.name),
   );
 }
 

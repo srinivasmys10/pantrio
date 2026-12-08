@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { ArrowLeftRight, CalendarDays, LogOut, Palette, UserRound, Users } from "lucide-react";
+import { FailedChanges } from "@/components/failed-changes";
 import { HouseholdSettings } from "@/components/household-settings";
 import { PalettePicker } from "@/components/palette-picker";
 import { Segmented, SettingRow, SettingsSection } from "@/components/settings";
@@ -31,6 +32,8 @@ export default function SettingsPage() {
         <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Settings</h1>
         <p className="mt-1 text-sm text-zinc-500">Your household, and how Pantrio looks and works for you.</p>
       </div>
+
+      <FailedChanges />
 
       <SettingsSection
         id="household"

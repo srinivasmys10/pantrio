@@ -9,7 +9,7 @@
 import { supabase } from "./supabase";
 import { isInStock, stockOf } from "./stock";
 import type { Item, Meal, PlanKind, Recipe } from "./types";
-import { addDays, matchesQuery, nameKey, titleCase, todayISO } from "./utils";
+import { addDays, matchesQuery, nameKey, sameProduct, titleCase, todayISO } from "./utils";
 import { cleanQuestion, isQuestion } from "./answer";
 import { DEFAULT_MEALS, dayParts, dishEmoji, mealsLabel } from "./meal-plan";
 
@@ -38,7 +38,7 @@ export function matchItem(phrase: string, items: Item[]): Item | null {
   if (!p) return null;
   const key = nameKey(p);
   const exact = items.filter((i) => nameKey(i.name) === key);
-  const loose = exact.length ? exact : items.filter((i) => matchesQuery(i.name, p) || matchesQuery(p, i.name));
+  const loose = exact.length ? exact : items.filter((i) => sameProduct(i.name, p));
   if (!loose.length) return null;
   return loose.find((i) => isInStock(stockOf(i))) ?? loose[0];
 }

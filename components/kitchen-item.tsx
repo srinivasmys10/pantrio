@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { AnimatePresence, motion, useMotionValue, useTransform } from "framer-motion";
+import { AnimatePresence, m as motion, useMotionValue, useTransform } from "framer-motion";
 import { Check, CircleMinus, CircleX, Info, ShoppingBasket, X } from "lucide-react";
 import { amountText } from "@/lib/answer";
 import { buzz } from "@/lib/haptics";

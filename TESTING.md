@@ -59,6 +59,17 @@ Covers everything changed on 7 Dec 2026, plus a quick pass over the older featur
 
 ---
 
+## 1b. Changes the server refuses (offline sync)
+
+- [ ] **Matching is by whole words:** shopping list has *Tea*, *Oil*, *Peas*, *Eggs*. Scan a receipt (or tap **I bought this**) for *Steak*, *Toilet Paper*, *Peanut Butter*, *Eggplant* → none of those four list entries disappear. Buying *Full Cream Milk* still removes a list entry called *Milk*.
+- [ ] **Search still finds as you type:** Kitchen search `tom` finds *Tomatoes*; `tea` does **not** find *Steak*.
+- [ ] **Refused changes are kept:** in DevTools → Network, block `*/rest/v1/items*` writes with a 400 (or make one row violate a rule), then add an item with a purchase while offline and go back online → one toast "N changes couldn't be saved" with a **Review** button. **Settings** shows the card at the top listing them.
+- [ ] **Retry:** unblock the request, press **Retry** → the card disappears and the item appears everywhere; it isn't added twice.
+- [ ] **Discard:** repeat, press **Discard** → confirm → the card disappears and nothing is added.
+- [ ] **Sign out** with parked changes, sign back in as the same user → the card is gone (sign-out clears them).
+- [ ] **Live-sync bursts:** B saves a 30-line receipt while A watches Kitchen → the list updates after the burst settles (about half a second), and DevTools → Network shows only a couple of `items` requests, not one per line.
+- [ ] **First load:** signed out, DevTools → Network → JS shows noticeably less than before; open the **+** sheet and the ⌘K bar → they open instantly (loaded while idle). With DevTools → Network → "Save-Data" on, they still open (loaded on first use).
+
 ## 2. Household
 
 ### Joining

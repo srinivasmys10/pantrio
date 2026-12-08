@@ -25,12 +25,34 @@ const stem = (w: string) =>
         .replace(/(oes|ses|xes|ches|shes)$/, (m) => m.slice(0, -2))
         .replace(/s$/, "");
 
+const tokens = (s: string) => normalize(s).split(" ").filter(Boolean).map(stem);
+
+/**
+ * For search boxes (typing as you go): every typed word must START a word in the text,
+ * so "tom" finds "Tomatoes" but "tea" no longer finds "Steak" and "oil" no longer finds "Toilet Paper".
+ * Don't use this to decide that two things are the same product: see containsWords / sameProduct.
+ */
 export function matchesQuery(text: string, query: string) {
-  const terms = normalize(query).split(" ").filter(Boolean).map(stem);
-  if (terms.length === 0) return true;
-  const hay = normalize(text).split(" ").map(stem).join(" ");
-  return terms.every((t) => hay.includes(t));
+  const q = tokens(query);
+  if (q.length === 0) return true;
+  const words = tokens(text);
+  return q.every((t) => words.some((w) => w.startsWith(t)));
 }
+
+/**
+ * Whole-word check for anything that changes data or answers "do I have it?":
+ * every word of `words` must appear as a complete word in `text`
+ * ("Full Cream Milk" contains "Milk"; "Peanut Butter" does not contain "Peas"). False if `words` is empty.
+ */
+export function containsWords(text: string, words: string) {
+  const w = tokens(words);
+  if (w.length === 0) return false;
+  const have = new Set(tokens(text));
+  return w.every((t) => have.has(t));
+}
+
+/** Same product in either direction: "Lite Milk" ~ "milk", but not "Toilet Paper" ~ "Oil". */
+export const sameProduct = (a: string, b: string) => containsWords(a, b) || containsWords(b, a);
 
 /** "Tomatoes", "tomato" and "TOMATO " all give the same key. */
 export const nameKey = (name: string) => normalize(name).split(" ").map(stem).join(" ");

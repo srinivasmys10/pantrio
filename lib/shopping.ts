@@ -6,7 +6,7 @@ import { useAuth } from "./auth";
 import { enqueue, readOps, requestSync, round2, uuid, type Op } from "./offline";
 import { supabase } from "./supabase";
 import type { Item, ListEntry } from "./types";
-import { matchesQuery, nameKey } from "./utils";
+import { containsWords, nameKey } from "./utils";
 
 /**
  * Shared shopping list. Works offline like the inventory: changes show instantly, are saved
@@ -181,7 +181,7 @@ export function useShoppingActions() {
        */
       removeBought(boughtNames: string[]) {
         const names = boughtNames.filter(Boolean);
-        const hits = current().filter((e) => names.some((n) => matchesQuery(n, e.name)));
+        const hits = current().filter((e) => names.some((n) => containsWords(n, e.name)));
         commit(hits.map((e): Op => ({ id: uuid(), kind: "list_delete", entryId: e.id })));
         return hits.length;
       },

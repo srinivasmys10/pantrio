@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { motion } from "framer-motion";
+import { m as motion } from "framer-motion";
 import { Minus, Plus } from "lucide-react";
 import { useInventory } from "@/lib/inventory";
 import { stockOf } from "@/lib/stock";
