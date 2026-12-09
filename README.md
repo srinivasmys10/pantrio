@@ -336,6 +336,21 @@ Everyone in a household shares **one inventory, shopping list, purchase history 
 
 **Upgrading an existing database:** run the whole `supabase/schema.sql` again. Your existing items, receipts, history and aliases move into your own household automatically, and nothing is lost.
 
+## Automated tests
+
+```bash
+npm install        # once: also installs the test tools
+npm test           # everything: about 1,400 checks, around 40 seconds, no accounts or internet needed
+npm run test:unit  # just the app code (about 5 seconds)
+npm run test:sql   # just the database
+npm run test:watch # re-runs as you edit
+```
+
+- **The database tests run your real `supabase/schema.sql`** (and every file in `supabase/migrations/`) in an in-memory Postgres, with stand-ins for Supabase's sign-in and storage (`tests/sql/shim.sql`). They check that one household can never see or change another's data, that joining, leaving and removing people behaves, that the daily AI allowance can't be dodged, and that the schema and every migration are safe to run again.
+- **The app tests** cover the logic that's easy to break and hard to notice: sync and the offline outbox, the service worker, the receipt queue and its IndexedDB upgrade, stock estimates, receipt dates, spending periods, recipe matching, the voice and typed commands, the weekly menu, and every API route (with the AI provider and the database faked).
+- **Found a bug you can't fix right now?** Write it as `it.fails("what should happen", ...)`. It passes while the bug exists and starts failing the day someone fixes it, which is the cue to change `it.fails` to `it`. There are none outstanding at the moment.
+- Add a test with every fix. If you change `supabase/schema.sql`, `tests/sql/` tells you straight away whether a policy or function still does what it should.
+
 ## Troubleshooting
 
 | Problem | Fix |
@@ -390,6 +405,16 @@ lib/
   supabase.ts, auth.tsx, image.ts
 supabase/schema.sql   Tables, households, shopping list, indexes, RLS, realtime, storage, functions (safe to re-run)
 supabase/one-time-fixes.sql  Run once: fixes month-first receipt dates, removes estimated use-by dates
+```
+
+### Tests
+
+```
+tests/
+  setup.ts          browser stand-ins (localStorage, navigator, window) shared by the app tests
+  helpers/          fakes: the sync server, the database client, the AI provider, the service worker sandbox
+  unit/             app code: one file per area
+  sql/              the real schema in an in-memory Postgres: RLS, functions, storage, migrations
 ```
 
 ## Why it's fast

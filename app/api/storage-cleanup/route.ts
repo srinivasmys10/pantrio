@@ -14,6 +14,12 @@ const BATCH = 500; // the Storage API removes up to 1000 files per call
  * a household (POST, with their sign-in token). Safe to call any time: it only removes files
  * that are already marked for deletion.
  */
+/** The details go to the server log; the caller (any signed-in person) only gets a plain message. */
+function fail(message: string, cause: { message: string }, removed: number, status: number) {
+  console.error(`storage-cleanup: ${message}:`, cause.message);
+  return NextResponse.json({ error: message, removed }, { status });
+}
+
 async function handle(req: Request) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -34,17 +40,17 @@ async function handle(req: Request) {
   let removed = 0;
   for (let round = 0; round < 10; round++) {
     const { data: rows, error } = await admin.from("storage_trash").select("path").order("trashed_at").limit(BATCH);
-    if (error) return NextResponse.json({ error: error.message, removed }, { status: 500 });
+    if (error) return fail("Couldn't read the clean-up list", error, removed, 500);
 
     const paths = (rows ?? []).map((r) => r.path as string);
     if (!paths.length) break;
 
     // Files that are already gone are skipped without an error.
     const { error: removeError } = await admin.storage.from("receipts").remove(paths);
-    if (removeError) return NextResponse.json({ error: removeError.message, removed }, { status: 502 });
+    if (removeError) return fail("Couldn't remove the old photos", removeError, removed, 502);
 
     const { error: clearError } = await admin.from("storage_trash").delete().in("path", paths);
-    if (clearError) return NextResponse.json({ error: clearError.message, removed }, { status: 500 });
+    if (clearError) return fail("Couldn't update the clean-up list", clearError, removed, 500);
 
     removed += paths.length;
     if (paths.length < BATCH) break;

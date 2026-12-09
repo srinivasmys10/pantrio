@@ -1,6 +1,6 @@
 /* Pantrio service worker: lets the app open and work with no signal.
  *
- *  - Pages:        network first (3 s timeout), falls back to the cached copy
+ *  - Pages:        network first (3 s timeout), falls back to the cached copy (also on a 5xx server error)
  *  - JS/CSS/fonts: cache first (/_next/static files are content-hashed, so they never go stale)
  *  - Icons etc.:   stale-while-revalidate
  *  - Supabase, AI scan (/api) and other origins: never cached, always network
@@ -12,7 +12,7 @@
  *
  * Bump VERSION when you change this file's caching logic; old caches are deleted.
  */
-const VERSION = "v17";
+const VERSION = "v18";
 const LOCAL = ["localhost", "127.0.0.1", "[::1]"].includes(self.location.hostname);
 const PAGES_CACHE = `pp-pages-${VERSION}`;
 const ASSET_CACHE = `pp-assets-${VERSION}`;
@@ -70,7 +70,10 @@ self.addEventListener("message", (event) => {
     caches.open(STATIC_CACHE).then((cache) =>
       Promise.all(
         event.data.urls
-          .filter((u) => new URL(u, self.location.origin).pathname.startsWith("/_next/static/"))
+          .filter((u) => {
+            const url = new URL(u, self.location.origin);
+            return url.origin === self.location.origin && url.pathname.startsWith("/_next/static/"); // our own files only
+          })
           .map((u) => cache.match(u).then((hit) => hit || cache.add(u)).catch(() => {})),
       ),
     ),
@@ -124,6 +127,9 @@ async function networkFirstPage(event, url) {
   const key = url.pathname; // ignore query strings
   const cached = await cache.match(key);
   const network = fetch(event.request).then((res) => {
+    // A server error (hosting outage, bad deploy) is no better than having no signal: show the saved
+    // page instead of an error page. (Locally, real errors stay visible so you can debug them.)
+    if (res.status >= 500 && !LOCAL) throw new Error(`server error ${res.status}`);
     if (res.ok && !res.redirected) cache.put(key, res.clone());
     return res;
   });

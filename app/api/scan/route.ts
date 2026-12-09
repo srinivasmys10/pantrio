@@ -9,6 +9,7 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 
 const MODEL = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]);
 const MAX_BYTES = 6 * 1024 * 1024;
 
 const responseSchema: Schema = {
@@ -74,6 +75,7 @@ export async function POST(req: Request) {
   const file = form?.get("image");
   if (!(file instanceof Blob)) return NextResponse.json({ error: "No image received" }, { status: 400 });
   if (file.size > MAX_BYTES) return NextResponse.json({ error: "Image is too large (max 6 MB)" }, { status: 413 });
+  if (!IMAGE_TYPES.has(file.type)) return NextResponse.json({ error: "That file isn't a photo" }, { status: 415 }); // before using any allowance
 
   // The phone's local date (the server runs in UTC) and language decide how "05/12" is read.
   const todayField = str(form?.get("today"), 10);
@@ -94,7 +96,7 @@ export async function POST(req: Request) {
       contents: [
         {
           role: "user",
-          parts: [{ inlineData: { mimeType: file.type || "image/jpeg", data } }, { text: PROMPT }],
+          parts: [{ inlineData: { mimeType: file.type, data } }, { text: PROMPT }],
         },
       ],
       config: {

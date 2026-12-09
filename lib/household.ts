@@ -120,7 +120,8 @@ export const previewInvite = (code: string) => call<InvitePreview | null>("previ
 export const joinHousehold = (code: string, bringItems: boolean) =>
   call<string>("join_household", { p_code: code, p_bring_items: bringItems });
 export const leaveHousehold = () => call<string>("leave_household");
-export const removeMember = (userId: string) => call<void>("remove_member", { p_user_id: userId });
+/** Removes a member and returns the household's NEW invite code (the old one is no longer valid). */
+export const removeMember = (userId: string) => call<string>("remove_member", { p_user_id: userId });
 export const renameHousehold = (name: string) => call<void>("rename_household", { p_name: name });
 export const resetInviteCode = () => call<string>("reset_invite_code");
 export const setDisplayName = (name: string) => call<void>("set_display_name", { p_name: name });
