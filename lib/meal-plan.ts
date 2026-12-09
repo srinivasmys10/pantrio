@@ -15,7 +15,7 @@ import { stockOf, trackingOf } from "./stock";
 import { isOnList } from "./shopping";
 import { supabase } from "./supabase";
 import type { Item, ListEntry, Meal, PlanEntry, PlanKind, PlanPatch, Recipe } from "./types";
-import { addDays, emojiFor, matchesQuery, nameKey, titleCase, toISODate } from "./utils";
+import { addDays, containsWords, emojiFor, nameKey, titleCase, toISODate } from "./utils";
 
 /* ---------------------------------------------------------------- meals */
 
@@ -291,7 +291,7 @@ function plannedItemIds(entries: PlanEntry[], recipes: Map<string, Recipe>, kitc
       for (const row of summarize(r, kitchen).have) if (row.state.item) ids.add(row.state.item.id);
     } else {
       // A dish typed in: "Spinach pie" counts as using the spinach
-      for (const item of kitchen.inStock) if (matchesQuery(e.title, item.name)) ids.add(item.id);
+      for (const item of kitchen.inStock) if (containsWords(e.title, item.name)) ids.add(item.id);
     }
   }
   return ids;

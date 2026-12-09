@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
-import { motion, useMotionValue, useTransform } from "framer-motion";
+import { m as motion, useMotionValue, useTransform } from "framer-motion";
 import { Check, ListPlus, Minus, Plus, ScanLine, Share2, ShoppingBasket, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, Button, Card, Input, buttonClass } from "@/components/ui";

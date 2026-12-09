@@ -90,8 +90,8 @@ Rules:
     });
     const parsed = JSON.parse(res.text ?? "{}") as { actions?: Record<string, unknown>[]; not_understood?: unknown[] };
     const actions = [];
-    const notUnderstood = (parsed.not_understood ?? []).filter((s): s is string => typeof s === "string").slice(0, 10);
-    for (const a of (parsed.actions ?? []).slice(0, 20)) {
+    const notUnderstood = (Array.isArray(parsed.not_understood) ? parsed.not_understood : []).filter((s): s is string => typeof s === "string").slice(0, 10);
+    for (const a of (Array.isArray(parsed.actions) ? parsed.actions : []).slice(0, 20)) {
       const type = String(a.type) as (typeof TYPES)[number];
       if (!TYPES.includes(type)) continue;
       const name = typeof a.name === "string" ? a.name.trim().slice(0, 80) : "";

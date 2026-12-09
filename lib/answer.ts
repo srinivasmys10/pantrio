@@ -1,6 +1,6 @@
 import { isInStock, levelLabel, stockOf, type Stock } from "./stock";
 import { LOCATION_LABEL, type Item, type ListEntry } from "./types";
-import { formatMoney, formatQty, matchesQuery, nameKey, titleCase } from "./utils";
+import { containsWords, formatMoney, formatQty, nameKey, titleCase } from "./utils";
 
 /** "do I have any eggs?" → "eggs" */
 export function cleanQuestion(q: string) {
@@ -40,8 +40,8 @@ export type Answer = {
 export function answerFor(items: Item[], raw: string, list: ListEntry[] = []): Answer | null {
   const q = cleanQuestion(raw);
   if (q.length < 2) return null;
-  const listed = (n: string) => list.some((e) => !e.checked && (nameKey(e.name) === nameKey(n) || matchesQuery(e.name, n)));
-  const matches = items.filter((i) => matchesQuery(i.name, q)).map((item) => ({ item, s: stockOf(item) }));
+  const listed = (n: string) => list.some((e) => !e.checked && (nameKey(e.name) === nameKey(n) || containsWords(e.name, n)));
+  const matches = items.filter((i) => containsWords(i.name, q)).map((item) => ({ item, s: stockOf(item) }));
   const have = matches.filter((m) => isInStock(m.s));
 
   if (have.length) {

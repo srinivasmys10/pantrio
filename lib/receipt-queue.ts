@@ -13,7 +13,7 @@
  */
 
 import { useSyncExternalStore } from "react";
-import { idb, SCANS_STORE } from "./idb";
+import { idb, idbBatch, IMAGES_STORE, SCANS_STORE, type ImageRecord } from "./idb";
 import { makeThumbnail } from "./image";
 import { uuid } from "./offline";
 import { ScanError, scanReceipt, splitResult, toReviewRows, type ReceiptMeta, type ReviewRow } from "./scan";
@@ -34,21 +34,32 @@ export type QueuedReceipt = {
   rows: ReviewRow[] | null;
 };
 
-type Stored = QueuedReceipt & { image: ArrayBuffer; image_type: string };
-
 export const MAX_QUEUE = 20;
 
 /* ---------------------------------------------------------------- storage */
 
-const getAll = (uid: string) => idb<Stored[]>(SCANS_STORE, "readonly", (s) => s.index("user_id").getAll(uid));
-const getOne = (id: string) => idb<Stored | undefined>(SCANS_STORE, "readonly", (s) => s.get(id));
-const putOne = (r: Stored) => idb(SCANS_STORE, "readwrite", (s) => s.put(r));
-const deleteOne = (id: string) => idb(SCANS_STORE, "readwrite", (s) => s.delete(id));
+// Receipts (small) and their photos (about 1 MB each) live in separate object stores, so listing the
+// queue or changing a receipt's status never loads or rewrites a photo. Only the one being scanned,
+// or shown for review, is read.
+const getAll = (uid: string) => idb<QueuedReceipt[]>(SCANS_STORE, "readonly", (s) => s.index("user_id").getAll(uid));
+const getOne = (id: string) => idb<QueuedReceipt | undefined>(SCANS_STORE, "readonly", (s) => s.get(id));
+const putOne = (r: QueuedReceipt) => idb(SCANS_STORE, "readwrite", (s) => s.put(r));
+const getImage = (id: string) => idb<ImageRecord | undefined>(IMAGES_STORE, "readonly", (s) => s.get(id));
+/** Receipt and photo are written together or not at all. */
+const putWithImage = (r: QueuedReceipt, img: ImageRecord) =>
+  idbBatch([SCANS_STORE, IMAGES_STORE], (tx) => {
+    tx.objectStore(SCANS_STORE).put(r);
+    tx.objectStore(IMAGES_STORE).put(img);
+  });
+const deleteOne = (id: string) =>
+  idbBatch([SCANS_STORE, IMAGES_STORE], (tx) => {
+    tx.objectStore(SCANS_STORE).delete(id);
+    tx.objectStore(IMAGES_STORE).delete(id);
+  });
 
-const strip = ({ image: _image, image_type: _type, ...rest }: Stored): QueuedReceipt => rest;
-const oldestFirst = (a: Stored, b: Stored) => a.created_at.localeCompare(b.created_at);
+const oldestFirst = (a: QueuedReceipt, b: QueuedReceipt) => a.created_at.localeCompare(b.created_at);
 
-async function patch(id: string, p: Partial<Stored>) {
+async function patch(id: string, p: Partial<QueuedReceipt>) {
   const r = await getOne(id);
   if (!r) return null;
   const next = { ...r, ...p };
@@ -78,7 +89,7 @@ async function refresh() {
   try {
     const all = await getAll(uid);
     if (uid !== activeUid) return;
-    snapshot = all.map(strip).sort((a, b) => b.created_at.localeCompare(a.created_at)); // newest first
+    snapshot = [...all].sort((a, b) => b.created_at.localeCompare(a.created_at)); // newest first
   } catch {
     snapshot = EMPTY;
   }
@@ -105,7 +116,7 @@ export async function enqueueReceipt(uid: string, image: Blob): Promise<QueuedRe
   if (existing.length >= MAX_QUEUE)
     throw new Error(`You already have ${MAX_QUEUE} receipts waiting. Review or delete some first.`);
 
-  const record: Stored = {
+  const record: QueuedReceipt = {
     id: uuid(),
     user_id: uid,
     created_at: new Date().toISOString(),
@@ -116,21 +127,26 @@ export async function enqueueReceipt(uid: string, image: Blob): Promise<QueuedRe
     error: null,
     meta: null,
     rows: null,
+  };
+  const photo: ImageRecord = {
+    id: record.id,
     image: await image.arrayBuffer(), // ArrayBuffer instead of Blob: more reliable in Safari's IndexedDB
     image_type: image.type || "image/jpeg",
   };
-  await putOne(record);
+  await putWithImage(record, photo);
   void navigator.storage?.persist?.(); // ask the browser not to clear saved photos when space is low
   await changed();
   kickReceiptQueue();
-  return strip(record);
+  return record;
 }
 
 /** Full record including the photo, for the review screen. */
 export async function loadQueuedReceipt(id: string): Promise<(QueuedReceipt & { image: Blob }) | null> {
   const r = await getOne(id).catch(() => undefined);
   if (!r) return null;
-  return { ...strip(r), image: new Blob([r.image], { type: r.image_type }) };
+  const photo = await getImage(id).catch(() => undefined);
+  if (!photo) return null;
+  return { ...r, image: new Blob([photo.image], { type: photo.image_type }) };
 }
 
 export async function removeQueuedReceipt(id: string) {
@@ -189,7 +205,14 @@ async function processQueue() {
       await patch(next.id, { status: "scanning" });
 
       try {
-        const result = await scanReceipt(new Blob([next.image], { type: next.image_type }), { today: next.captured_on });
+        const photo = await getImage(next.id); // only this one photo is in memory
+        if (!photo) {
+          // Can't happen normally (they're saved together); if the browser lost it there's nothing to scan.
+          const lost = await patch(next.id, { status: "failed", attempts: next.attempts, error: "The photo is no longer on this device. Delete this one and take it again." });
+          if (lost) handlers?.onFailed(lost);
+          continue;
+        }
+        const result = await scanReceipt(new Blob([photo.image], { type: photo.image_type }), { today: next.captured_on });
         const rows = await toReviewRows(result);
         const done = await patch(next.id, {
           status: "ready",
@@ -198,7 +221,7 @@ async function processQueue() {
           error: null,
           attempts: next.attempts + 1,
         });
-        if (done) handlers?.onReady(strip(done));
+        if (done) handlers?.onReady(done);
       } catch (err) {
         const e = err instanceof ScanError ? err : new ScanError("temporary", "Something went wrong");
 
@@ -213,7 +236,7 @@ async function processQueue() {
 
         if (e.kind !== "offline" && attempts >= LIMITS[e.kind]) {
           const failed = await patch(next.id, { status: "failed", attempts, error: e.message });
-          if (failed) handlers?.onFailed(strip(failed));
+          if (failed) handlers?.onFailed(failed);
           continue; // move on to the next receipt
         }
 

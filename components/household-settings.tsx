@@ -119,8 +119,8 @@ export function HouseholdSettings() {
   }
 
   function remove(m: Member) {
-    if (!window.confirm(`Remove ${memberName(m)} from “${hh!.name}”? They'll lose access to this kitchen and start a new, empty one.`)) return;
-    void run(`remove:${m.user_id}`, () => removeMember(m.user_id), `${memberName(m)} removed`);
+    if (!window.confirm(`Remove ${memberName(m)} from “${hh!.name}”? They'll lose access to this kitchen and start a new, empty one.\n\nThe invite code will also change, so they can't rejoin with the old one. Anyone you already sent it to will need the new code.`)) return;
+    void run(`remove:${m.user_id}`, () => removeMember(m.user_id), `${memberName(m)} removed. The invite code has changed.`);
   }
 
   async function leave() {

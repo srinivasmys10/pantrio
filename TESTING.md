@@ -2,6 +2,8 @@
 
 Covers everything changed on 7 Dec 2026, plus a quick pass over the older features. Tick each box as you go (`- [x]`). Each check says **what to do → what should happen**.
 
+**Run `npm test` first.** It checks about 1,400 things automatically (the database rules, sync, the service worker, the receipt queue, all the API routes and most of the app logic) in under a minute. This checklist is for what a computer can't judge: how it looks and feels on a real phone, the camera, voice, and real accounts.
+
 **Release blockers** (the first section) must all pass before going live. The rest can be worked through over a few sessions.
 
 ---
@@ -39,7 +41,7 @@ Covers everything changed on 7 Dec 2026, plus a quick pass over the older featur
 - [ ] Database update: run `supabase/schema.sql`, **or** the six files in `supabase/migrations/` in order → each runs without errors.
 - [ ] Run the same SQL a **second** time → still no errors (it's meant to be re-runnable).
 - [ ] The last result of `02_receipt_photos.sql` / `06_security_hardening.sql` shows `photos_to_delete` → the number looks reasonable. On a database that existed before, it should be the photos whose receipts were deleted.
-- [ ] Open the app after a hard refresh (Cmd/Ctrl + Shift + R) → it loads, and DevTools → Application → Cache Storage shows `pp-pages-v17` (older versions are gone).
+- [ ] Open the app after a hard refresh (Cmd/Ctrl + Shift + R) → it loads, and DevTools → Application → Cache Storage shows `pp-pages-v18` (older versions are gone).
 
 ---
 
@@ -59,6 +61,17 @@ Covers everything changed on 7 Dec 2026, plus a quick pass over the older featur
 
 ---
 
+## 1b. Changes the server refuses (offline sync)
+
+- [ ] **Matching is by whole words:** shopping list has *Tea*, *Oil*, *Peas*, *Eggs*. Scan a receipt (or tap **I bought this**) for *Steak*, *Toilet Paper*, *Peanut Butter*, *Eggplant* → none of those four list entries disappear. Buying *Full Cream Milk* still removes a list entry called *Milk*.
+- [ ] **Search still finds as you type:** Kitchen search `tom` finds *Tomatoes*; `tea` does **not** find *Steak*.
+- [ ] **Refused changes are kept:** in DevTools → Network, block `*/rest/v1/items*` writes with a 400 (or make one row violate a rule), then add an item with a purchase while offline and go back online → one toast "N changes couldn't be saved" with a **Review** button. **Settings** shows the card at the top listing them.
+- [ ] **Retry:** unblock the request, press **Retry** → the card disappears and the item appears everywhere; it isn't added twice.
+- [ ] **Discard:** repeat, press **Discard** → confirm → the card disappears and nothing is added.
+- [ ] **Sign out** with parked changes, sign back in as the same user → the card is gone (sign-out clears them).
+- [ ] **Live-sync bursts:** B saves a 30-line receipt while A watches Kitchen → the list updates after the burst settles (about half a second), and DevTools → Network shows only a couple of `items` requests, not one per line.
+- [ ] **First load:** signed out, DevTools → Network → JS shows noticeably less than before; open the **+** sheet and the ⌘K bar → they open instantly (loaded while idle). With DevTools → Network → "Save-Data" on, they still open (loaded on first use).
+
 ## 2. Household
 
 ### Joining
@@ -74,6 +87,7 @@ Covers everything changed on 7 Dec 2026, plus a quick pass over the older featur
 - [ ] B taps **Leave** → B gets a new, empty kitchen. A's items stay with A.
 - [ ] A (owner) leaves while B is still a member → B becomes the owner (crown in Settings → Household).
 - [ ] A removes B in Settings → Household → B's screen moves to a new, empty kitchen.
+- [ ] **Removed people can't come back:** after A removes B, the invite code in Settings → Household is different from before. B opens the OLD link or code → "We couldn't find that invite". The new code works for a new person.
 - [ ] **Owner deletes their account** (Supabase → Authentication → Users → delete A) → B is now owner and can rename the household and reset the code.
 - [ ] **Last member deletes their account** → that household no longer appears in `households` (Table Editor).
 

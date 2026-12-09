@@ -8,7 +8,7 @@ import { enqueue, readOps, requestSync, uuid, type Op } from "./offline";
 import { isInStock, stockOf } from "./stock";
 import { supabase } from "./supabase";
 import type { DictatedDraft, Item, Recipe, RecipeIngredient, RecipePrefs, RecipeSource } from "./types";
-import { addDays, matchesQuery, nameKey, todayISO } from "./utils";
+import { addDays, containsWords, nameKey, todayISO } from "./utils";
 
 export const RECIPES_KEY = ["recipes"];
 const cacheKey = (uid: string) => `pantrio:recipes:${uid}`;
@@ -290,7 +290,7 @@ export function ingredientState(ing: RecipeIngredient, k: KitchenIndex): Ingredi
   const byName = () =>
     k.inStock.find((i) => {
       const key = nameKey(i.name);
-      return key === nameKey(ing.name) || (!!ing.item_name && key === nameKey(ing.item_name)) || matchesQuery(i.name, ing.name);
+      return key === nameKey(ing.name) || (!!ing.item_name && key === nameKey(ing.item_name)) || containsWords(i.name, ing.name);
     });
 
   if (ing.item_id) {

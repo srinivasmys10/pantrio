@@ -9,7 +9,7 @@
 import { supabase } from "./supabase";
 import { isInStock, stockOf } from "./stock";
 import type { Item, Meal, PlanKind, Recipe } from "./types";
-import { addDays, matchesQuery, nameKey, titleCase, todayISO } from "./utils";
+import { addDays, matchesQuery, nameKey, sameProduct, titleCase, todayISO } from "./utils";
 import { cleanQuestion, isQuestion } from "./answer";
 import { DEFAULT_MEALS, dayParts, dishEmoji, mealsLabel } from "./meal-plan";
 
@@ -38,7 +38,7 @@ export function matchItem(phrase: string, items: Item[]): Item | null {
   if (!p) return null;
   const key = nameKey(p);
   const exact = items.filter((i) => nameKey(i.name) === key);
-  const loose = exact.length ? exact : items.filter((i) => matchesQuery(i.name, p) || matchesQuery(p, i.name));
+  const loose = exact.length ? exact : items.filter((i) => sameProduct(i.name, p));
   if (!loose.length) return null;
   return loose.find((i) => isInStock(stockOf(i))) ?? loose[0];
 }
@@ -70,13 +70,16 @@ const R = {
   addPlain: /^(?:please\s+)?add\s+(.+)$/i,
   addKitchen: /^(?:(?:i|we)\s+)?(?:bought|got|picked\s+up|add)\s+(.+?)(?:\s+(?:to|in|into)\s+(?:the\s+|my\s+)?(?:kitchen|fridge|freezer|pantry|cupboard))$/i,
   bought: /^(?:(?:i|we)\s+)?(?:just\s+)?(?:bought|picked\s+up)\s+(.+)$/i,
-  finished: /^(?:(?:i|we)\s+)?(?:have\s+|'ve\s+)?(?:just\s+)?(?:used\s+up|finished(?:\s+off)?|ran\s+out\s+of|run\s+out\s+of|are\s+out\s+of|am\s+out\s+of|out\s+of|used\s+the\s+last\s+of|threw\s+out|binned|no\s+more)\s+(.+)$/i,
+  finished: /^(?:(?:i|we)(?:\s+|(?='ve\s)))?(?:have\s+|'ve\s+)?(?:just\s+)?(?:used\s+up|finished(?:\s+off)?|ran\s+out\s+of|run\s+out\s+of|are\s+out\s+of|am\s+out\s+of|out\s+of|used\s+the\s+last\s+of|threw\s+out|binned|no\s+more)\s+(.+)$/i,
   used: /^(?:(?:i|we)\s+)?(?:just\s+)?(?:used|ate|drank|cooked\s+with|opened)\s+(?:a\s+|an\s+|one\s+|some\s+|half\s+(?:of\s+)?|the\s+)?(.+)$/i,
   have: /^(?:(?:i|we)\s+)?(?:still\s+(?:have|got)|have\s+still\s+got|haven'?t\s+finished)\s+(.+)$/i,
 };
 
+// "got milk to the fridge" says where something went, so it isn't the question "got milk?"
+const PUT_AWAY = /\s+(?:to|into)\s+(?:the\s+|my\s+)?(?:kitchen|fridge|freezer|pantry|cupboard)$/i;
+
 const VERB_START =
-  /^(?:i\s+|we\s+|let'?s\s+)?(?:add|put|pop|need|buy|get|grab|pick|bought|got|used|ate|drank|finished|ran|run|out\s+of|threw|binned|still|no\s+more|do|have|is|are|any|plan|schedule|cook|cooking|make|making|eat|eating|having|tonight|tomorrow|today|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*)\b/i;
+  /^(?:(?:i|we)(?:'ve)?\s+|let'?s\s+)?(?:add|put|pop|need|buy|get|grab|pick|bought|got|used|ate|drank|finished|ran|run|out\s+of|threw|binned|still|no\s+more|do|have|is|are|any|plan|schedule|cook|cooking|make|making|eat|eating|having|tonight|tomorrow|today|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*)\b/i;
 
 /* ---------------------------------------------------------------- weekly menu: "plan pasta thursday dinner" */
 
@@ -168,6 +171,7 @@ export function parsePlan(seg: string, ctx: CommandContext): Extract<Action, { t
 /** Splits "used the milk and add eggs to the list" into separate instructions. */
 function segments(text: string) {
   const parts = text
+    .replace(/[\u2018\u2019]/g, "'") // phone keyboards type I’ve with a curly apostrophe
     .replace(/[.!]+$/g, "")
     .split(/\s*(?:[;.]|,\s*(?:and\s+)?then\b|\band\s+then\b|\bthen\b)\s*/i)
     .flatMap((p) => p.split(/,\s*(?=(?:i\s+|we\s+)?(?:add|put|need|buy|bought|used|finished|ran|out\s+of|still|plan|schedule)\b)/i))
@@ -176,7 +180,7 @@ function segments(text: string) {
 }
 
 export function looksLikeCommand(text: string) {
-  return VERB_START.test(text.trim()) || isQuestion(text);
+  return VERB_START.test(text.trim().replace(/[\u2018\u2019]/g, "'")) || isQuestion(text);
 }
 
 export function parseLocal(text: string, items: Item[], ctx?: CommandContext): Plan {
@@ -197,7 +201,7 @@ export function parseLocal(text: string, items: Item[], ctx?: CommandContext): P
     const planned = ctx && !isQuestion(seg) ? parsePlan(seg, ctx) : null;
     if (planned) {
       actions.push(planned);
-    } else if (isQuestion(seg)) {
+    } else if (isQuestion(seg) && !PUT_AWAY.test(seg)) {
       const q = cleanQuestion(seg);
       if (q) actions.push({ type: "ask", query: q });
       else notUnderstood.push(seg);

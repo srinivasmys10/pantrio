@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { AnimatePresence, motion, useMotionValue, useTransform } from "framer-motion";
+import { AnimatePresence, m as motion, useMotionValue, useTransform } from "framer-motion";
 import { Check, ListChecks, RotateCcw, ShoppingCart, SkipForward, X } from "lucide-react";
 import { snoozeCheckIn } from "@/components/check-in-banner";
 import { LevelButtons } from "@/components/level-control";

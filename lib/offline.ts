@@ -200,6 +200,84 @@ function markAttempted(uid: string, id: string) {
   writeOps(uid, readOps(uid).map((o) => (o.id === id ? { ...o, attempted: true } : o)));
 }
 
+/* ---------------------------------------------------------------- changes that couldn't be saved */
+
+/** A change the server refused for good (not a network problem). Kept so nothing is lost silently. */
+export type FailedOp = { op: Op; message?: string; at: string };
+
+const failedKey = (uid: string) => `pantrio:failed:${uid}`;
+const MAX_FAILED = 100;
+const NO_FAILED: FailedOp[] = [];
+const failedMemory = new Map<string, FailedOp[]>();
+const failedListeners = new Set<() => void>();
+const emitFailed = () => failedListeners.forEach((l) => l());
+
+export function readFailed(uid: string): FailedOp[] {
+  let list = failedMemory.get(uid);
+  if (!list) {
+    try {
+      list = JSON.parse(localStorage.getItem(failedKey(uid)) ?? "[]") as FailedOp[];
+    } catch {
+      list = [];
+    }
+    failedMemory.set(uid, list);
+  }
+  return list;
+}
+
+function writeFailed(uid: string, list: FailedOp[]) {
+  const kept = list.slice(-MAX_FAILED);
+  failedMemory.set(uid, kept);
+  try {
+    if (kept.length) localStorage.setItem(failedKey(uid), JSON.stringify(kept));
+    else localStorage.removeItem(failedKey(uid));
+  } catch {}
+  emitFailed();
+}
+
+/** Things that can only exist once the thing they belong to was created. */
+const CREATES = new Set<Op["kind"]>(["insert", "list_insert", "plan_insert"]);
+
+/**
+ * Takes a refused change out of the outbox and parks it. If it was a create, everything queued after it
+ * for the same item/entry (edits, purchases, deletes) would be refused too, so those move with it and
+ * the person hears about it once. Returns how many changes were parked.
+ */
+function quarantine(uid: string, op: Op, message?: string): number {
+  const outbox = readOps(uid);
+  const parked: Op[] = [op];
+  if (CREATES.has(op.kind)) {
+    const target = targetId(op);
+    for (const o of outbox) if (o.id !== op.id && targetId(o) === target) parked.push(o);
+  }
+  const ids = new Set(parked.map((o) => o.id));
+  writeOps(uid, outbox.filter((o) => !ids.has(o.id)));
+  const at = new Date().toISOString();
+  writeFailed(uid, [...readFailed(uid), ...parked.map((o) => ({ op: { ...o, attempted: undefined }, message, at }))]);
+  return parked.length;
+}
+
+/** Puts every parked change back in the outbox (same ids, so retrying can never double-apply) and syncs. */
+export function retryFailed(uid: string) {
+  const failed = readFailed(uid);
+  if (!failed.length) return;
+  writeFailed(uid, []);
+  writeOps(uid, [...readOps(uid), ...failed.map((f) => f.op)]);
+  requestSync();
+}
+
+/** Gives up on the parked changes for good. */
+export const discardFailed = (uid: string) => writeFailed(uid, []);
+
+function subscribeFailed(cb: () => void) {
+  failedListeners.add(cb);
+  return () => void failedListeners.delete(cb);
+}
+
+/** Changes the server refused, waiting for the person to retry or discard (stable reference until something changes). */
+export const useFailedOps = (uid?: string) =>
+  useSyncExternalStore(subscribeFailed, () => (uid ? readFailed(uid) : NO_FAILED), () => NO_FAILED);
+
 export function readBase(uid: string): Item[] | undefined {
   try {
     const raw = localStorage.getItem(baseKey(uid));
@@ -223,7 +301,9 @@ export function clearLocal(uid: string) {
       .forEach((k) => localStorage.removeItem(k));
   } catch {}
   memory.delete(uid);
+  failedMemory.delete(uid);
   emitOutbox();
+  emitFailed();
 }
 
 /** Drops the cached item list only (after switching households). */
@@ -239,6 +319,10 @@ if (typeof window !== "undefined") {
     if (e.key?.startsWith("pantrio:outbox:")) {
       memory.delete(e.key.slice("pantrio:outbox:".length));
       emitOutbox();
+    }
+    if (e.key?.startsWith("pantrio:failed:")) {
+      failedMemory.delete(e.key.slice("pantrio:failed:".length));
+      emitFailed();
     }
   });
 }
@@ -355,7 +439,8 @@ async function send(op: Op): Promise<SendResult> {
 
 export type SyncHandlers = {
   onSynced: () => void;
-  onFailed: (message?: string) => void;
+  /** Called once per sync run with how many changes were refused and the first reason. */
+  onFailed: (message: string | undefined, count: number) => void;
 };
 
 const BASE_DELAY = 2_000;
@@ -371,6 +456,8 @@ async function flush() {
   setState({ syncing: true });
   let needsRetry = false;
   let changed = false;
+  let refused = 0;
+  let reason: string | undefined;
 
   try {
     for (let op = readOps(ctx.uid)[0]; op && current === ctx; op = readOps(ctx.uid)[0]) {
@@ -380,14 +467,19 @@ async function flush() {
         needsRetry = true;
         break;
       }
-      if (result.status === "failed") ctx.handlers.onFailed(result.message);
-      removeOp(ctx.uid, op.id);
+      if (result.status === "failed") {
+        refused += quarantine(ctx.uid, op, result.message);
+        reason ??= result.message;
+      } else {
+        removeOp(ctx.uid, op.id);
+      }
       changed = true;
     }
   } finally {
     setState({ syncing: false });
   }
 
+  if (refused) ctx.handlers.onFailed(reason, refused);
   if (changed) ctx.handlers.onSynced(); // refetch server truth
   if (needsRetry) {
     retryTimer = setTimeout(requestSync, retryDelay);
