@@ -146,20 +146,32 @@ export const formatShortDate = (iso: string) =>
 
 /* ---------- emoji ---------- */
 
-const KEYWORD_EMOJI: [RegExp, string][] = [
-  [/watermelon/, "🍉"], [/egg/, "🥚"], [/milk/, "🥛"], [/banana/, "🍌"], [/apple/, "🍎"],
-  [/pear/, "🍐"], [/chicken/, "🍗"], [/bacon/, "🥓"], [/beef|steak|mince|lamb|pork/, "🥩"],
-  [/prawn|shrimp/, "🦐"], [/fish|salmon|tuna/, "🐟"], [/croissant/, "🥐"], [/bread|loaf|bun|roll/, "🍞"],
-  [/cheese/, "🧀"], [/butter/, "🧈"], [/rice/, "🍚"], [/pasta|spaghetti|noodle/, "🍝"],
+/**
+ * Turns a list of keywords into a regex that only matches where a word STARTS, so "apple" is found in
+ * "apple juice" but not in "pineapple", and "oil" is not found in "toilet". Where a keyword is short or has
+ * look-alikes (egg/eggplant, rice/licorice) it also ends with \b so only the whole word counts.
+ * Words that can be a compound (blueberry, strawberry) are written with \w* in front.
+ */
+export const atWordStart = (re: RegExp) =>
+  new RegExp(re.source.split("|").map((t) => (t.startsWith("\\b") ? t : `\\b${t}`)).join("|"));
+
+// Order matters (first match wins). When nothing matches with confidence, the category's emoji (or a basket) is used.
+const KEYWORD_EMOJI: [RegExp, string][] = ([
+  [/toilet|tissues?\b|paper towels?/, "🧻"],
+  [/soap|shampoo|detergent|dishwash|body wash|hand wash/, "🧴"],
+  [/pineapples?\b/, "🍍"], [/watermelons?\b/, "🍉"], [/eggs?\b/, "🥚"], [/milk/, "🥛"], [/bananas?\b/, "🍌"], [/apples?\b/, "🍎"],
+  [/pears?\b/, "🍐"], [/chicken/, "🍗"], [/bacon/, "🥓"], [/beef|steak|mince|lamb|pork/, "🥩"],
+  [/prawn|shrimp/, "🦐"], [/fish|salmon|tuna/, "🐟"], [/croissant/, "🥐"], [/bread|loaf|buns?\b|rolls?\b/, "🍞"],
+  [/cheese/, "🧀"], [/peanut|almond|cashew|walnut|pistachio|nuts?\b/, "🥜"], [/butter/, "🧈"], [/rice\b/, "🍚"], [/pasta|spaghetti|noodle/, "🍝"],
   [/tomato/, "🍅"], [/carrot/, "🥕"], [/potato/, "🥔"], [/onion/, "🧅"], [/garlic/, "🧄"],
-  [/avocado/, "🥑"], [/lemon|lime/, "🍋"], [/orange|mandarin/, "🍊"], [/grape/, "🍇"],
-  [/berr/, "🍓"], [/broccoli/, "🥦"], [/lettuce|spinach|salad|kale/, "🥬"], [/cucumber/, "🥒"],
-  [/zucchini|courgette/, "🥒"], [/capsicum|pepper/, "🫑"], [/mushroom/, "🍄"], [/corn/, "🌽"], [/coffee/, "☕"], [/\btea\b/, "🍵"],
-  [/juice/, "🧃"], [/water/, "💧"], [/beer|wine/, "🍷"], [/chocolate/, "🍫"], [/ice cream/, "🍨"],
-  [/yoghurt|yogurt/, "🥣"], [/cereal|oat/, "🥣"], [/honey/, "🍯"], [/oil/, "🫒"], [/salt/, "🧂"],
-  [/biscuit|cookie/, "🍪"], [/chip|crisp/, "🥔"], [/toilet|tissue|paper towel/, "🧻"],
-  [/soap|shampoo|detergent|wash/, "🧴"],
-];
+  [/avocado/, "🥑"], [/lemon\b|lemons\b|limes?\b/, "🍋"], [/orange|mandarin/, "🍊"], [/grape/, "🍇"],
+  [/\w*berr/, "🍓"], [/broccoli/, "🥦"], [/lettuce|spinach|salad|kale/, "🥬"], [/cucumber/, "🥒"],
+  // "pepper" alone could be black pepper or a capsicum, so only the unambiguous names get the bell pepper
+  [/zucchini|courgette/, "🥒"], [/eggplant|aubergine/, "🍆"], [/popcorn/, "🍿"], [/capsicum|bell peppers?|red peppers?|green peppers?|yellow peppers?/, "🫑"], [/mushroom/, "🍄"], [/corn\b/, "🌽"], [/coffee/, "☕"], [/tea\b/, "🍵"],
+  [/juice/, "🧃"], [/water\b/, "💧"], [/beer|wine/, "🍷"], [/chocolate/, "🍫"], [/ice cream/, "🍨"],
+  [/yoghurt|yogurt/, "🥣"], [/cereal|oats?\b/, "🥣"], [/honey/, "🍯"], [/oil\b/, "🫒"], [/salt\b/, "🧂"],
+  [/biscuit|cookie/, "🍪"], [/chips?\b|crisps?\b/, "🥔"],
+] as [RegExp, string][]).map(([re, e]) => [atWordStart(re), e]);
 
 const CATEGORY_EMOJI: Record<string, string> = {
   Produce: "🥦",

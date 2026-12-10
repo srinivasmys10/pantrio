@@ -9,12 +9,14 @@ export type FoodIconKey =
   | "soup" | "can" | "oil" | "coffee" | "drink" | "wine" | "beer" | "icecream" | "frozen" | "snack"
   | "candy" | "cookie" | "cake" | "pizza" | "sandwich" | "herb" | "tofu" | "clean" | "care" | "basket";
 
-const RULES: [RegExp, FoodIconKey, string][] = [
+import { atWordStart } from "./utils";
+
+const RAW_RULES: [RegExp, FoodIconKey, string][] = [
   [/ice ?cream|gelato|sorbet/, "icecream", "Frozen"],
   [/frozen|ice cubes?/, "frozen", "Frozen"],
   [/diced|canned|tinned|\btins?\b|\bcans?\b|baked beans|passata|chickpeas|kidney beans|lentils/, "can", "Pantry Staples"],
   [/toilet|tissue|paper towel|detergent|dishwash|laundry|bleach|cleaner|sponge|bin bags?|\bfoil\b|cling|plastic wrap|baking paper/, "clean", "Household"],
-  [/shampoo|conditioner|soap|toothpaste|deodorant|razor|body wash|sunscreen|moisturi/, "care", "Personal Care"],
+  [/shampoo|conditioner|soap|toothpaste|deodorant|razor|body wash|hand wash|sunscreen|moisturi/, "care", "Personal Care"],
   [/peanut butter|nut butter|almond butter|nutella/, "nut", "Pantry Staples"],
   [/coconut milk|almond milk|oat milk|soy milk|milk/, "milk", "Dairy & Eggs"],
   [/eggs?\b/, "egg", "Dairy & Eggs"],
@@ -22,15 +24,16 @@ const RULES: [RegExp, FoodIconKey, string][] = [
   [/yoghurt|yogurt|cream|butter|custard|sour cream/, "yoghurt", "Dairy & Eggs"],
   [/bread|loaf|sourdough|baguette|\brolls?\b|\bbuns?\b|\bwraps?\b|tortilla|pita|croissant|bagel|muffin/, "bread", "Bakery"],
   [/cake|brownie|donut|doughnut/, "cake", "Bakery"],
-  [/apple|pear/, "apple", "Produce"],
+  [/chips|crisps|popcorn|pretzel/, "snack", "Snacks"],
+  [/apples?\b|pears?\b/, "apple", "Produce"],
   [/banana/, "banana", "Produce"],
-  [/lemon|lime|orange|mandarin|grapefruit/, "citrus", "Produce"],
+  [/lemon\b|lemons\b|limes?\b|orange|mandarin|grapefruit/, "citrus", "Produce"],
   [/grape/, "grape", "Produce"],
-  [/berr|cherr(?!y tomato)|strawberr|plum|peach|nectarine|apricot|mango|kiwi|melon|pineapple/, "berry", "Produce"],
+  [/\w*berr|cherr(?!y tomato)|plum|peach|nectarine|apricot|mango|kiwi|\w*melon|pineapple/, "berry", "Produce"],
   [/carrot|beetroot|potato|sweet potato|parsnip|radish|onion|garlic|ginger/, "carrot", "Produce"],
   [/lettuce|spinach|kale|cabbage|bok choy|broccoli|zucchini|courgette|cucumber|celery|leek|silverbeet|rocket/, "leafy", "Produce"],
   [/basil|coriander|parsley|mint|herb|dill|thyme|rosemary/, "herb", "Produce"],
-  [/tomato|mushroom|capsicum|eggplant|\bcorn\b(?! chips)|sweetcorn|avocado|pumpkin|cauliflower|salad|asparagus|green beans?|snow peas|\bpeas?\b/, "veg", "Produce"],
+  [/tomato|mushroom|capsicum|bell peppers?|eggplant|\bcorn\b(?! chips)|sweetcorn|avocado|pumpkin|cauliflower|salad|asparagus|green beans?|snow peas|\bpeas?\b/, "veg", "Produce"],
   [/tofu|tempeh/, "tofu", "Dairy & Eggs"],
   [/almond|cashew|walnut|peanut|pistachio|\bnuts?\b|\bseeds?\b/, "nut", "Pantry Staples"],
   [/chicken|turkey|drumstick|wings?\b/, "chicken", "Meat & Seafood"],
@@ -38,7 +41,7 @@ const RULES: [RegExp, FoodIconKey, string][] = [
   [/beef|steak|mince|lamb|pork|veal/, "beef", "Meat & Seafood"],
   [/prawn|shrimp|mussel|oyster|squid|calamari|crab/, "shell", "Meat & Seafood"],
   [/fish|salmon|tuna|cod|barramundi|snapper|sardine/, "fish", "Meat & Seafood"],
-  [/rice|flour|oats?\b|pasta|penne|spaghetti|noodle|cereal|quinoa|couscous|muesli|polenta|sugar/, "grain", "Pantry Staples"],
+  [/rice\b|flour|oats?\b|pasta|penne|spaghetti|noodle|cereal|quinoa|couscous|muesli|polenta|sugar/, "grain", "Pantry Staples"],
   [/soup|stock|broth/, "soup", "Pantry Staples"],
   [/\boil\b|vinegar|sauce|ketchup|mayo|mustard|honey|syrup|\bjam\b|spread|\bsoy\b/, "oil", "Pantry Staples"],
   [/coffee|\btea\b|cocoa|milo/, "coffee", "Beverages"],
@@ -47,10 +50,12 @@ const RULES: [RegExp, FoodIconKey, string][] = [
   [/juice|\bwater\b|soda|\bcola\b|lemonade|kombucha|drink/, "drink", "Beverages"],
   [/chocolate|lolly|lollies|candy|gum/, "candy", "Snacks"],
   [/biscuit|cookie|cracker/, "cookie", "Snacks"],
-  [/chips|crisps|popcorn|pretzel/, "snack", "Snacks"],
   [/pizza/, "pizza", "Frozen"],
   [/sandwich/, "sandwich", "Other"],
 ];
+
+// Each keyword must start a word ("apple" is not in "pineapple", "oil" is not in "toilet").
+const RULES = RAW_RULES.map(([re, icon, cat]) => [atWordStart(re), icon, cat] as [RegExp, FoodIconKey, string]);
 
 const BY_CATEGORY: Record<string, FoodIconKey> = {
   Produce: "leafy",

@@ -167,17 +167,19 @@ describe("shopping-list automation", () => {
 });
 
 describe("freshness ring", () => {
+  // always say what "today" is for the stock estimate too, or these would quietly follow the real clock
+  const ring = (item: ReturnType<typeof makeItem>) => freshness(item, stockOf(item, TODAY), TODAY);
   it("out or probably finished: empty and dashed", () => {
-    expect(freshness(makeItem({ quantity: 0 }), undefined, TODAY)).toEqual({ f: 0, dashed: true });
-    expect(freshness(makeItem({ purchase_date: "2026-12-01", usage_days: 5 }), undefined, TODAY)).toEqual({ f: 0, dashed: true });
+    expect(ring(makeItem({ quantity: 0 }))).toEqual({ f: 0, dashed: true });
+    expect(ring(makeItem({ purchase_date: "2026-12-01", usage_days: 5 }))).toEqual({ f: 0, dashed: true });
   });
   it("staples show their level; low shows a short ring", () => {
-    expect(freshness(makeItem({ category: "Pantry Staples", unit: "1kg", level: 0.5 }), undefined, TODAY)).toEqual({ f: 0.5, dashed: false });
-    expect(freshness(makeItem({ quantity: 1, low_threshold: 1 }), undefined, TODAY)).toEqual({ f: 0.25, dashed: false });
+    expect(ring(makeItem({ category: "Pantry Staples", unit: "1kg", level: 0.5 }))).toEqual({ f: 0.5, dashed: false });
+    expect(ring(makeItem({ quantity: 1, low_threshold: 1 }))).toEqual({ f: 0.25, dashed: false });
   });
   it("shrinks with time since purchase when a usage rate is known, never below 12%", () => {
-    expect(freshness(makeItem({ purchase_date: "2026-12-03", usage_days: 10 }), undefined, TODAY).f).toBeCloseTo(0.5);
-    expect(freshness(makeItem({ purchase_date: "2026-11-29", usage_days: 10 }), undefined, TODAY).f).toBe(0.12);
+    expect(ring(makeItem({ purchase_date: "2026-12-03", usage_days: 10 })).f).toBeCloseTo(0.5);
+    expect(ring(makeItem({ purchase_date: "2026-11-29", usage_days: 10 })).f).toBe(0.12);
   });
-  it("full when nothing is known", () => expect(freshness(makeItem(), undefined, TODAY)).toEqual({ f: 1, dashed: false }));
+  it("full when nothing is known", () => expect(ring(makeItem())).toEqual({ f: 1, dashed: false }));
 });

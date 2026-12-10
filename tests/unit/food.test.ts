@@ -46,6 +46,21 @@ describe("rules that could clash", () => {
   });
 });
 
+describe("a keyword only counts at the start of a word", () => {
+  it.each([
+    ["Pineapple", "berry"], ["Pineapple Juice", "berry"], ["Apple", "apple"], ["Green Apples", "apple"], ["Pears", "apple"], ["Watermelon", "berry"], ["Rockmelon", "berry"],
+    ["Toilet Paper", "clean"], ["Hand Wash", "care"], ["Eggplant", "veg"], ["Goat Cheese", "cheese"], ["Potato Chips", "snack"], ["Bell Pepper", "veg"], ["Red Capsicum", "veg"],
+    ["Blueberries", "berry"], ["Raspberries", "berry"], ["Strawberries", "berry"], ["Lemonade", "drink"], ["Lemon", "citrus"], ["Limes", "citrus"],
+  ])("%s -> %s", (name, icon) => expect(foodInfo(name).icon).toBe(icon));
+  it.each([["Pineapple", "apple"], ["Toilet Paper", "oil"], ["Licorice", "grain"], ["Goat Cheese", "grain"], ["Eggplant", "egg"], ["Lemonade", "citrus"]])("%s is not %s", (name, wrong) => expect(foodInfo(name).icon).not.toBe(wrong));
+  it("uses the category's picture, or a basket, when it isn't sure", () => {
+    expect(foodInfo("Pepper")).toEqual({ icon: "basket", category: null });
+    expect(foodInfo("Black Pepper")).toEqual({ icon: "basket", category: null });
+    expect(foodInfo("Pepper", "Pantry Staples").icon).toBe("grain");
+    expect(foodInfo("Licorice").icon).toBe("basket");
+  });
+});
+
 describe("toneFor", () => {
   it.each([
     ["Produce", /emerald/], ["Meat & Seafood", /rose/], ["Bakery", /amber/], ["Pantry Staples", /amber/], ["Snacks", /amber/], ["Frozen", /indigo/], ["Beverages", /indigo/],
