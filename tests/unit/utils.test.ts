@@ -138,6 +138,11 @@ describe("formatting", () => {
 });
 
 describe("emojiFor", () => {
+  it("gives the same answer when asked again (it's remembered)", () => {
+    expect(emojiFor("Free Range Eggs")).toBe(emojiFor("Free Range Eggs"));
+    expect(emojiFor("Mystery item", "Frozen")).toBe("🧊");
+    expect(emojiFor("Mystery item")).toBe("🛒"); // a different category is a different answer
+  });
   it.each([["Free Range Eggs", "🥚"], ["Full Cream Milk", "🥛"], ["Cherry Tomatoes", "🍅"], ["Green Tea", "🍵"], ["Ice Cream", "🍨"]])("%s -> %s", (n, want) => expect(emojiFor(n)).toBe(want));
   it("falls back to the category, then to a basket", () => {
     expect(emojiFor("Mystery item", "Frozen")).toBe("🧊");

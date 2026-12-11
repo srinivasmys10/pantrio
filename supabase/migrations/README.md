@@ -16,9 +16,11 @@ to run again.
 | `05_own_recipes.sql` | Dictated and photographed recipes | 03, 04 |
 | `06_security_hardening.sql` | Security fixes from the 7 Dec review | 02 |
 | `07_rotate_invite_on_remove.sql` | Removing a member also changes the invite code, so they can't rejoin with the old one | 01 |
+| `08_performance.sql` | Missing indexes (receipts with many lines and deleting items were reading whole tables) and a nightly clean-up of `applied_ops` | – |
+| `09_realtime_deletes.sql` | Live updates for deletes go only to the household they happened in. Run it before deploying the matching app version | 01 |
 
 Already ran some of the earlier versions (`household-fixes.sql`, `receipt-photos-fix.sql`, `ai-limits.sql`,
-`meal-plan.sql`, `recipe-dictation.sql`, `recipe-photos.sql`)? Run all seven here anyway, in order: they're
+`meal-plan.sql`, `recipe-dictation.sql`, `recipe-photos.sql`)? Run all of them here anyway, in order: they're
 the final versions and include everything those did. `fix-join-household.sql` and `recipe-dictation.sql`
 aren't here because 01 and 05 contain them.
 

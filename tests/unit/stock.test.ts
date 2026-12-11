@@ -183,3 +183,16 @@ describe("freshness ring", () => {
   });
   it("full when nothing is known", () => expect(ring(makeItem())).toEqual({ f: 1, dashed: false }));
 });
+
+describe("stockOf is remembered per item and day", () => {
+  it("the same item on the same day gives the same answer without working it out again", () => {
+    const item = makeItem({ name: "Rice", category: "Pantry Staples", unit: "1kg", level: 0.5 });
+    expect(stockOf(item, TODAY)).toBe(stockOf(item, TODAY));
+  });
+  it("a changed item (a new object) or another day is worked out afresh", () => {
+    const milk = makeItem({ name: "Milk", category: "Dairy & Eggs", quantity: 2, purchase_date: "2026-12-01", usage_days: 5 });
+    expect(stockOf(milk, "2026-12-02").status).toBe("ok");
+    expect(stockOf(milk, TODAY).status).toBe("probably");
+    expect(stockOf({ ...milk, quantity: 0 }, TODAY).status).toBe("out");
+  });
+});

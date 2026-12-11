@@ -73,10 +73,20 @@ const BY_CATEGORY: Record<string, FoodIconKey> = {
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ");
 
-export function foodInfo(name: string, category?: string | null): { icon: FoodIconKey; category: string | null } {
+type FoodInfo = { icon: FoodIconKey; category: string | null };
+// Same name, same answer: remembered, so every tile doesn't run ~40 regexes on every render.
+const infoCache = new Map<string, FoodInfo>();
+
+export function foodInfo(name: string, category?: string | null): FoodInfo {
+  const key = `${category ?? ""}\u0000${name}`;
+  const hit = infoCache.get(key);
+  if (hit) return { ...hit }; // a copy, so a caller can never change the cached answer
   const n = norm(name);
-  for (const [re, icon, cat] of RULES) if (re.test(n)) return { icon, category: cat };
-  return { icon: BY_CATEGORY[category ?? ""] ?? "basket", category: null };
+  const rule = RULES.find(([re]) => re.test(n));
+  const info: FoodInfo = rule ? { icon: rule[1], category: rule[2] } : { icon: BY_CATEGORY[category ?? ""] ?? "basket", category: null };
+  if (infoCache.size >= 2000) infoCache.clear();
+  infoCache.set(key, info);
+  return { ...info };
 }
 
 /** Background tint for an item's picture, by category. */

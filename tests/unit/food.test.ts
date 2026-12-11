@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { AISLES, aisleFor, foodInfo, guessPlacement, toneFor } from "@/lib/food";
 
 describe("foodInfo (picture and category from a name)", () => {
+  it("remembers answers, but a caller can't change the remembered one", () => {
+    const a = foodInfo("Full Cream Milk");
+    a.icon = "egg";
+    expect(foodInfo("Full Cream Milk")).toEqual({ icon: "milk", category: "Dairy & Eggs" });
+  });
   it.each([
     ["Full Cream Milk", "milk", "Dairy & Eggs"], ["Free Range Eggs", "egg", "Dairy & Eggs"], ["Cheddar Cheese", "cheese", "Dairy & Eggs"], ["Greek Yoghurt", "yoghurt", "Dairy & Eggs"],
     ["Almond Milk", "milk", "Dairy & Eggs"], ["Peanut Butter", "nut", "Pantry Staples"], ["Ice Cream", "icecream", "Frozen"], ["Frozen Peas", "frozen", "Frozen"],

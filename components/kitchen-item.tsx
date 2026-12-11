@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { memo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { AnimatePresence, m as motion, useMotionValue, useTransform } from "framer-motion";
 import { Check, CircleMinus, CircleX, Info, ShoppingBasket, X } from "lucide-react";
 import { amountText } from "@/lib/answer";
@@ -64,7 +64,12 @@ function usePress(onTap: () => void, onHold: () => void) {
 
 /* ---------------------------------------------------------------- tile */
 
-export function ItemTile({ item, onQuick }: { item: Item; onQuick: (item: Item) => void }) {
+/**
+ * Memoised, like ItemRow: a tap on one item gives a new object for that item only (unchanged items
+ * keep theirs, also across refetches thanks to React Query's structural sharing), so only its tile
+ * re-renders instead of the whole kitchen. Pass a stable `onQuick` (e.g. a state setter).
+ */
+export const ItemTile = memo(function ItemTile({ item, onQuick }: { item: Item; onQuick: (item: Item) => void }) {
   const { openItem } = useItemDialog();
   const s = stockOf(item);
   const press = usePress(() => openItem(item), () => onQuick(item));
@@ -85,11 +90,11 @@ export function ItemTile({ item, onQuick }: { item: Item; onQuick: (item: Item) 
       <span className={cn("-mt-1 text-xs font-semibold", subTone(s))}>{itemSub(item, s)}</span>
     </button>
   );
-}
+});
 
 /* ---------------------------------------------------------------- swipe row */
 
-export function ItemRow({ item, onQuick, showLocation }: { item: Item; onQuick: (item: Item) => void; showLocation?: boolean }) {
+export const ItemRow = memo(function ItemRow({ item, onQuick, showLocation }: { item: Item; onQuick: (item: Item) => void; showLocation?: boolean }) {
   const qa = useQuickActions();
   const { openItem } = useItemDialog();
   const s = stockOf(item);
@@ -157,7 +162,7 @@ export function ItemRow({ item, onQuick, showLocation }: { item: Item; onQuick: 
       </motion.div>
     </li>
   );
-}
+});
 
 /* ---------------------------------------------------------------- quick-actions sheet (long-press) */
 

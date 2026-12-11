@@ -6,7 +6,7 @@ import { supabase } from "./supabase";
 import { useAuth } from "./auth";
 import {
   applyOps,
-  enqueue,
+  enqueueMany,
   readBase,
   readOps,
   requestSync,
@@ -67,7 +67,7 @@ export function useInventory() {
 
     const commit = (ops: Op[]) => {
       if (!uid || !ops.length) return;
-      ops.forEach((op) => enqueue(uid, op));
+      enqueueMany(uid, ops); // one write to the device for the whole change
       qc.setQueryData<Item[]>(ITEMS_KEY, (old) => applyOps(old ?? [], ops));
       requestSync();
     };

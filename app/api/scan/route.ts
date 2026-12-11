@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
 import { providerBusy, takeAiQuota } from "@/lib/ai-limits";
+import { userFromToken } from "@/lib/server-auth";
 import { orderForLocale, parseReceiptDate, type DateOrder } from "@/lib/receipt-date";
 import { CATEGORIES, LOCATIONS, type ScanResult, type StorageLocation } from "@/lib/types";
 
@@ -68,8 +69,8 @@ export async function POST(req: Request) {
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     auth: { persistSession: false },
   });
-  const { data: auth } = await sb.auth.getUser(token);
-  if (!auth?.user) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
+  const user = await userFromToken(token, sb);
+  if (!user) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
 
   const form = await req.formData().catch(() => null);
   const file = form?.get("image");
@@ -86,7 +87,7 @@ export async function POST(req: Request) {
   const data = Buffer.from(await file.arrayBuffer()).toString("base64");
 
   // Daily allowance per person (lib/ai-limits.ts). Checked last, so bad requests don't use it up.
-  const quota = await takeAiQuota(auth.user.id, "scan");
+  const quota = await takeAiQuota(user.id, "scan");
   if (!quota.ok) return quota.response;
 
   try {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
 import { providerBusy, takeAiQuota } from "@/lib/ai-limits";
+import { userFromToken } from "@/lib/server-auth";
 
 export const runtime = "nodejs";
 export const maxDuration = 20;
@@ -39,8 +40,8 @@ export async function POST(req: Request) {
   const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
-  const { data: auth } = await sb.auth.getUser(token);
-  if (!auth?.user) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
+  const user = await userFromToken(token, sb);
+  if (!user) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
 
   const body = ((await req.json().catch(() => ({}))) ?? {}) as Body;
   const text = typeof body.text === "string" ? body.text.trim().slice(0, 500) : "";
@@ -73,7 +74,7 @@ Rules:
 - Put anything you can't turn into an action in not_understood. Never invent actions.`;
 
   // Daily allowance per person (lib/ai-limits.ts)
-  const quota = await takeAiQuota(auth.user.id, "command");
+  const quota = await takeAiQuota(user.id, "command");
   if (!quota.ok) return quota.response;
 
   try {

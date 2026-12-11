@@ -284,6 +284,13 @@ create index if not exists shopping_list_household_idx   on public.shopping_list
 create index if not exists recipes_household_idx        on public.recipes (household_id, created_at desc);
 create index if not exists recipes_unsaved_age_idx      on public.recipes (created_at) where not saved;
 create unique index if not exists shopping_list_auto_key_idx on public.shopping_list (household_id, auto_key) where auto_key is not null;
+-- Lookups by item / receipt: usage learning (refresh_item_usage) and "on delete set null" when an
+-- item or receipt is deleted. Without these each one reads the whole table.
+create index if not exists purchases_item_date_idx on public.purchases (item_id, purchased_on desc) where item_id is not null;
+create index if not exists purchases_receipt_idx   on public.purchases (receipt_id) where receipt_id is not null;
+create index if not exists shopping_list_item_idx  on public.shopping_list (item_id) where item_id is not null;
+create index if not exists items_receipt_idx       on public.items (receipt_id) where receipt_id is not null;
+create index if not exists applied_ops_applied_idx on public.applied_ops (applied_at);
 
 -- =====================================================================
 -- 5. Keep updated_at fresh
@@ -1111,5 +1118,70 @@ grant execute on function public.purge_old_recipes()                   to authen
 grant execute on function public.mark_recipe_cooked(uuid, uuid, int, boolean) to authenticated;
 grant execute on function public.apply_quantity_delta(uuid, uuid, numeric) to authenticated;
 
--- Optional housekeeping (run occasionally, or schedule with pg_cron):
--- delete from public.applied_ops where applied_at < now() - interval '30 days';
+-- =====================================================================
+-- Live updates for deletes, sent only to the household they happened in
+-- =====================================================================
+-- Supabase can't filter DELETE events in postgres_changes (row security doesn't apply to them), so the
+-- app used to receive every delete from every household. Instead, each delete statement now posts ONE
+-- message per household to the private Realtime topic "household:<id>", which only that household's
+-- members may listen to. The message carries the table and the deleted ids (no row contents);
+-- ids is null for big deletes (and for members), meaning "reload".
+create or replace function public.broadcast_deletes() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  r record;
+begin
+  if tg_table_name = 'household_members' then
+    for r in select distinct household_id from gone where household_id is not null loop
+      perform realtime.send(jsonb_build_object('table', tg_table_name, 'ids', null), 'deleted', 'household:' || r.household_id, true);
+    end loop;
+  else
+    for r in select household_id, count(*) as n, jsonb_agg(id) as ids from gone where household_id is not null group by household_id loop
+      perform realtime.send(
+        jsonb_build_object('table', tg_table_name, 'ids', case when r.n <= 200 then r.ids end),
+        'deleted', 'household:' || r.household_id, true);
+    end loop;
+  end if;
+  return null;
+exception when others then
+  raise warning 'broadcast_deletes on %: %', tg_table_name, sqlerrm; -- a missed live update must never block a delete
+  return null;
+end $$;
+revoke all on function public.broadcast_deletes() from public, anon, authenticated;
+
+do $$
+declare
+  t text;
+begin
+  if to_regprocedure('realtime.send(jsonb,text,text,boolean)') is null or to_regclass('realtime.messages') is null then
+    raise notice 'Realtime broadcast is not available here; deletes from other devices show up on the next refresh instead.';
+    return;
+  end if;
+
+  -- One statement deleting 40 rows sends one message, not 40.
+  foreach t in array array['items', 'recipes', 'shopping_list', 'meal_plan', 'household_members'] loop
+    execute format('drop trigger if exists broadcast_deletes on public.%I', t);
+    execute format('create trigger broadcast_deletes after delete on public.%I referencing old table as gone '
+                   'for each statement execute function public.broadcast_deletes()', t);
+  end loop;
+
+  -- Only members can listen to their household's topic (checked when the app joins the channel).
+  execute 'drop policy if exists "household broadcasts" on realtime.messages';
+  execute $p$create policy "household broadcasts" on realtime.messages for select to authenticated
+    using (realtime.messages.extension = 'broadcast'
+           and (select realtime.topic()) = 'household:' || (select public.my_household_id())::text)$p$;
+end $$;
+
+-- Housekeeping: applied_ops only needs to remember a change long enough for an offline phone to
+-- catch up. Cleared nightly with pg_cron if it's available; otherwise run this now and then:
+-- delete from public.applied_ops where applied_at < now() - interval '90 days';
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'pantrio-applied-ops';
+    perform cron.schedule('pantrio-applied-ops', '27 3 * * *',
+      $job$delete from public.applied_ops where applied_at < now() - interval '90 days'$job$);
+  end if;
+exception when others then
+  raise notice 'Could not schedule the applied_ops clean-up (%).', sqlerrm;
+end $$;

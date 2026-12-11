@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { Type, type Schema } from "@google/genai";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { RECIPE_TAGS } from "./recipes-core";
+import { userFromToken } from "./server-auth";
 import type { DictatedDraft, Item, RecipeIngredient } from "./types";
 
 export const RECIPE_MODEL = process.env.GEMINI_RECIPE_MODEL ?? process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
@@ -142,7 +143,7 @@ export async function signedIn(req: Request) {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
-  const { data } = await sb.auth.getUser(token);
-  if (!data?.user) return { error: NextResponse.json({ error: "Please sign in again" }, { status: 401 }) } as const;
-  return { sb, user: data.user } as const;
+  const user = await userFromToken(token, sb);
+  if (!user) return { error: NextResponse.json({ error: "Please sign in again" }, { status: 401 }) } as const;
+  return { sb, user } as const;
 }

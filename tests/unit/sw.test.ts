@@ -279,25 +279,80 @@ describe("other files (icons, manifest): saved copy now, refreshed in the backgr
 });
 
 describe("install", () => {
-  it("saves every main page and the app files each one needs, so the app opens offline", async () => {
-    const pages: Record<string, string> = {
-      "/": `<script src="/_next/static/chunks/main.js"></script><link href="/_next/static/css/app.css">`,
-      "/kitchen": `<script src="/_next/static/chunks/main.js"></script><script src="/_next/static/chunks/kitchen.js"></script>`,
-    };
-    sw = loadServiceWorker({ fetch: (req) => { const p = typeof req === "string" ? req : req.url; return pages[p] !== undefined ? html(pages[p]) : p.startsWith("/_next") ? new Response("asset") : new Response("", { status: 404 }); } });
+  const pages: Record<string, string> = {
+    "/": `<script src="/_next/static/chunks/main.js"></script><link href="/_next/static/css/app.css">`,
+    "/kitchen": `<script src="/_next/static/chunks/main.js"></script><script src="/_next/static/chunks/kitchen.js"></script>`,
+    "/shopping": `<script src="/_next/static/chunks/main.js"></script>`,
+  };
+  const site = (calls: string[] = []) => (req: any) => {
+    const p = typeof req === "string" ? req : req.url;
+    calls.push(p);
+    return pages[p] !== undefined ? html(pages[p]) : p.startsWith("/_next") ? new Response("asset") : new Response("", { status: 404 });
+  };
+
+  it("saves only the home page and its files, so a first visit isn't slowed down", async () => {
+    const calls: string[] = [];
+    sw = loadServiceWorker({ fetch: site(calls) });
     await sw.install();
-    const saved = [...sw.cache(sw.pagesCache()!)!.entries.keys()];
-    expect(saved).toEqual(expect.arrayContaining(["/", "/kitchen"]));
-    expect(saved).not.toContain("/settings"); // 404: skipped
-    const statics = [...sw.cache("pp-static")!.entries.keys()].sort();
-    expect(statics).toEqual(["/_next/static/chunks/kitchen.js", "/_next/static/chunks/main.js", "/_next/static/css/app.css"]);
+    expect([...sw.cache(sw.pagesCache()!)!.entries.keys()]).toEqual(["/"]);
+    expect([...sw.cache("pp-static")!.entries.keys()].sort()).toEqual(["/_next/static/chunks/main.js", "/_next/static/css/app.css"]);
+    expect(calls).not.toContain("/kitchen");
     expect(sw.state.skipWaiting).toBe(1);
   });
-  it("skips pages that redirect (not signed in) and survives being offline during install", async () => {
+  it("survives being offline during install", async () => {
     sw = loadServiceWorker({ fetch: () => { throw new TypeError("offline"); } });
     await expect(sw.install()).resolves.toBeDefined();
     expect(sw.state.skipWaiting).toBe(1);
     expect([...(sw.cache(sw.pagesCache()!)?.entries.keys() ?? [])]).toEqual([]);
+  });
+
+  it("once the app is idle, saves every other main page and the files each needs, skipping missing pages", async () => {
+    sw = loadServiceWorker({ fetch: site() });
+    await sw.install();
+    await sw.message({ type: "PRECACHE_PAGES" });
+    const saved = [...sw.cache(sw.pagesCache()!)!.entries.keys()];
+    expect(saved).toEqual(expect.arrayContaining(["/", "/kitchen", "/shopping"]));
+    expect(saved).not.toContain("/settings"); // 404: skipped
+    expect([...sw.cache("pp-static")!.entries.keys()].sort()).toEqual(["/_next/static/chunks/kitchen.js", "/_next/static/chunks/main.js", "/_next/static/css/app.css"]);
+  });
+  it("doesn't download pages or files it already has", async () => {
+    const calls: string[] = [];
+    sw = loadServiceWorker({ fetch: site(calls) });
+    await sw.install();
+    await sw.message({ type: "PRECACHE_PAGES" });
+    calls.length = 0;
+    await sw.message({ type: "PRECACHE_PAGES" });
+    expect(calls.filter((c) => pages[c] !== undefined || c.startsWith("/_next"))).toEqual([]);
+  });
+  it("downloads at most two pages at once", async () => {
+    let open = 0, most = 0;
+    sw = loadServiceWorker({
+      fetch: async (req: any) => {
+        const p = typeof req === "string" ? req : req.url;
+        if (p.startsWith("/_next")) return new Response("asset");
+        open++;
+        most = Math.max(most, open);
+        await new Promise((r) => setTimeout(r, 5));
+        open--;
+        return html("<p>page</p>");
+      },
+    });
+    await sw.message({ type: "PRECACHE_PAGES" });
+    expect(most).toBe(2);
+    expect(sw.cache(sw.pagesCache()!)!.entries.size).toBeGreaterThan(2);
+  });
+  it("skips pages that redirect (not signed in) and survives going offline part-way", async () => {
+    let n = 0;
+    sw = loadServiceWorker({
+      fetch: (req: any) => {
+        const p = typeof req === "string" ? req : req.url;
+        if (p === "/kitchen") return Object.defineProperty(html("login"), "redirected", { value: true });
+        if (++n > 3) throw new TypeError("offline");
+        return html("<p>ok</p>");
+      },
+    });
+    await expect(sw.message({ type: "PRECACHE_PAGES" })).resolves.toBeDefined();
+    expect([...sw.cache(sw.pagesCache()!)!.entries.keys()]).not.toContain("/kitchen");
   });
 });
 

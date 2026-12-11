@@ -4,27 +4,14 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "./auth";
 import { PURCHASES_KEY } from "./inventory";
-import { useOutbox } from "./offline";
+import { usePendingPurchases } from "./offline";
+import { kvSet, readDeviceCache } from "./kv";
 import { supabase } from "./supabase";
 import type { Purchase } from "./types";
 
 const cacheKey = (uid: string, itemId: string) => `pantrio:purchases:${uid}:${itemId}`;
 const EMPTY: Purchase[] = [];
 
-function readCache(uid: string, itemId: string): Purchase[] | undefined {
-  try {
-    const raw = localStorage.getItem(cacheKey(uid, itemId));
-    return raw ? (JSON.parse(raw) as Purchase[]) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function writeCache(uid: string, itemId: string, rows: Purchase[]) {
-  try {
-    localStorage.setItem(cacheKey(uid, itemId), JSON.stringify(rows));
-  } catch {}
-}
 
 export const newestFirst = (a: Purchase, b: Purchase) =>
   b.purchased_on.localeCompare(a.purchased_on) || b.created_at.localeCompare(a.created_at);
@@ -32,7 +19,15 @@ export const newestFirst = (a: Purchase, b: Purchase) =>
 /** Purchase history for one item: server rows (cached for offline) plus anything not synced yet. */
 export function usePurchases(itemId: string | null) {
   const uid = useAuth().user?.id;
-  const ops = useOutbox(uid);
+  const queued = usePendingPurchases(uid); // changes only when a purchase is added or sent
+
+  // This item's history as saved on this device (IndexedDB), shown until the server answers and offline.
+  const saved = useQuery({
+    queryKey: ["device-cache", "purchases", uid, itemId],
+    enabled: !!uid && !!itemId,
+    staleTime: Infinity,
+    queryFn: () => readDeviceCache<Purchase[]>(cacheKey(uid!, itemId!)),
+  });
 
   const query = useQuery({
     queryKey: [...PURCHASES_KEY, itemId ?? "none"],
@@ -46,20 +41,19 @@ export function usePurchases(itemId: string | null) {
         .order("created_at", { ascending: false })
         .limit(100);
       if (error) throw error;
-      writeCache(uid!, itemId!, data as Purchase[]);
+      void kvSet(cacheKey(uid!, itemId!), data);
       return data as Purchase[];
     },
-    initialData: () => (uid && itemId ? readCache(uid, itemId) : undefined),
-    initialDataUpdatedAt: 0,
   });
+  const base = query.data ?? saved.data ?? undefined;
 
   const purchases = useMemo(() => {
     if (!itemId) return EMPTY;
-    const synced = query.data ?? [];
+    const synced = base ?? [];
     const ids = new Set(synced.map((p) => p.id));
-    const pending = ops.flatMap((o) => (o.kind === "purchase" && o.itemId === itemId && !ids.has(o.row.id) ? [o.row] : []));
+    const pending = queued.filter((p) => p.item_id === itemId && !ids.has(p.id));
     return [...pending, ...synced].sort(newestFirst);
-  }, [query.data, ops, itemId]);
+  }, [base, queued, itemId]);
 
   return { purchases, loading: !!itemId && query.isPending && purchases.length === 0 };
 }

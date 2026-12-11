@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { preloadWhenIdle } from "@/lib/idle";
 
 function promptReload() {
   toast("Pantrio has been updated", {
@@ -54,7 +55,11 @@ export function ServiceWorker() {
           .getEntriesByType("resource")
           .map((e) => e.name)
           .filter((u) => u.startsWith(`${location.origin}/_next/static/`));
-        (reg.active ?? navigator.serviceWorker.controller)?.postMessage({ type: "CACHE_URLS", urls });
+        const worker = reg.active ?? navigator.serviceWorker.controller;
+        worker?.postMessage({ type: "CACHE_URLS", urls });
+        // The other pages are saved for offline use only once the browser is idle (and not on Data
+        // Saver), so they don't compete with this first load. Already-saved pages are skipped.
+        preloadWhenIdle(async () => worker?.postMessage({ type: "PRECACHE_PAGES" }));
       } catch (err) {
         console.warn("Offline support unavailable:", err);
       }

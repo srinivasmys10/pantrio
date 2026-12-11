@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Hand, LayoutGrid, List, Plus, ScanLine, Search, X } from "lucide-react";
 import { AnswerCard } from "@/components/answer-card";
@@ -15,13 +15,42 @@ import { answerFor, isQuestion } from "@/lib/answer";
 import { useItems } from "@/lib/inventory";
 import { useShoppingList } from "@/lib/shopping";
 import { stockOf } from "@/lib/stock";
-import { LOCATIONS, LOCATION_LABEL, type Item, type StorageLocation } from "@/lib/types";
-import { cn, isExpiringSoon, matchesQuery } from "@/lib/utils";
+import { LOCATIONS, LOCATION_LABEL, type Item, type ListEntry, type StorageLocation } from "@/lib/types";
+import { byName, cn, isExpiringSoon, queryMatcher } from "@/lib/utils";
 
 type Shelf = "all" | StorageLocation;
 type Filter = "everything" | "low" | "expiring";
 const VIEW_KEY = "pantrio:kitchen-view";
 const RANK = { ok: 0, low: 1, probably: 2, out: 3 } as const;
+const NO_LIST: ListEntry[] = [];
+/** How many items are drawn straight away (about two phone screens). Lists up to SMALL are drawn whole. */
+const FIRST_PAINT = 48;
+const SMALL = 160;
+
+/**
+ * Draws the first screenful at once and the rest in small slices while the browser is idle, instead of
+ * putting every tile on the page in one go (3,000 tiles meant ~5 s before anything showed on a phone).
+ * Starts over when the person changes what they are looking at (search, shelf, filter); a tap or a
+ * background refresh keeps however much is already on the page.
+ */
+function useProgressive(total: number, resetKey: unknown) {
+  const [shown, setShown] = useState(FIRST_PAINT);
+  const [lastKey, setLastKey] = useState(resetKey);
+  if (lastKey !== resetKey) {
+    setLastKey(resetKey);
+    setShown(FIRST_PAINT);
+  }
+  useEffect(() => {
+    if (shown >= total || total <= SMALL) return;
+    // Each slice doubles what's on the page, so a long list takes a handful of slices, not dozens
+    // (every slice re-checks the tiles already there).
+    const more = () => startTransition(() => setShown((n) => n * 2));
+    const ric = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    const id = ric ? ric(more, { timeout: 150 }) : window.setTimeout(more, 16);
+    return () => (ric ? window.cancelIdleCallback(id) : window.clearTimeout(id));
+  }, [shown, total]);
+  return total <= SMALL ? total : shown;
+}
 
 export default function KitchenPage() {
   return (
@@ -35,7 +64,8 @@ function Kitchen() {
   const params = useSearchParams();
   const { data, isPending } = useItems();
   const items = useMemo(() => data ?? [], [data]);
-  const { data: list = [] } = useShoppingList();
+  const { data: listData } = useShoppingList();
+  const list = listData ?? NO_LIST; // a stable empty list, so the answer below isn't recomputed every render
   const { openItem } = useItemDialog();
   const { openCapture } = useCapture();
   const [shelf, setShelf] = useState<Shelf>("all");
@@ -85,22 +115,34 @@ function Kitchen() {
   }, [items]);
 
   const visible = useMemo(() => {
+    // The typed words are worked out once here, not once per item.
+    const match = q.trim() ? queryMatcher(isQuestion(q) ? q.replace(/^\s*(do (i|we) have|any|got)\s+/i, "").replace(/\?/g, "") : q) : null;
     return items
       .filter((i) => shelf === "all" || i.location === shelf)
       .filter((i) => (filter === "low" ? stockOf(i).status !== "ok" : filter === "expiring" ? isExpiringSoon(i) : true))
-      .filter((i) => !q.trim() || matchesQuery(`${i.name} ${i.category} ${i.last_store ?? ""}`, isQuestion(q) ? q.replace(/^\s*(do (i|we) have|any|got)\s+/i, "").replace(/\?/g, "") : q))
-      .sort((a, b) => RANK[stockOf(a).status] - RANK[stockOf(b).status] || a.name.localeCompare(b.name));
+      .filter((i) => !match || match(`${i.name} ${i.category} ${i.last_store ?? ""}`))
+      .sort((a, b) => RANK[stockOf(a).status] - RANK[stockOf(b).status] || byName(a.name, b.name));
   }, [items, shelf, filter, q]);
 
-  const groups = useMemo(
+  const allGroups = useMemo(
     () =>
       shelf === "all"
         ? LOCATIONS.map((loc) => ({ loc, items: visible.filter((i) => i.location === loc) })).filter((g) => g.items.length)
         : [{ loc: shelf as StorageLocation, items: visible }],
     [visible, shelf],
   );
+  // Only the first `shown` items (across all shelves, in order) are on the page; the rest follow when idle.
+  const shown = useProgressive(visible.length, `${shelf}|${filter}|${q}`); // not `items`: a tap must not collapse the list
+  const groups = useMemo(() => {
+    let room = shown;
+    return allGroups.map((g) => {
+      const part = g.items.slice(0, Math.max(0, room));
+      room -= part.length;
+      return { ...g, items: part, total: g.items.length };
+    }).filter((g) => g.items.length);
+  }, [allGroups, shown]);
 
-  const answer = q.trim().length > 1 ? answerFor(items, q, list) : null;
+  const answer = useMemo(() => (q.trim().length > 1 ? answerFor(items, q, list) : null), [items, q, list]);
   const lowCount = items.filter((i) => stockOf(i).status !== "ok").length;
   const expCount = items.filter(isExpiringSoon).length;
 
@@ -241,7 +283,7 @@ function Kitchen() {
         <p className="py-16 text-center text-sm text-zinc-500">{query ? "Nothing in your kitchen matches." : "Nothing here."}</p>
       ) : (
         <div className="space-y-6">
-          {groups.map(({ loc, items: list2 }) => {
+          {groups.map(({ loc, items: list2, total }) => {
             const { icon: Icon, tint } = LOCATION_UI[loc];
             return (
               <section key={loc}>
@@ -251,7 +293,7 @@ function Kitchen() {
                       <Icon className="size-4" />
                     </span>
                     {LOCATION_LABEL[loc]}
-                    <span className="font-semibold text-zinc-400">{list2.length}</span>
+                    <span className="font-semibold text-zinc-400">{total}</span>
                   </h2>
                 )}
                 {view === "tiles" ? (

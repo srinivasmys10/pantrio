@@ -110,7 +110,22 @@ export type Stock = {
 const STALE_DAYS: Record<Tracking, number> = { perishable: 21, staple: 60, count: 60 };
 const RECENT_CONFIRM_DAYS = 2;
 
+/**
+ * Cached per item object (and day). Items are never changed in place (every change makes a new
+ * object), so an unchanged item gives the same answer; the cache lets go of items no longer used.
+ * Called for every tile, ring, sort comparison and banner on every render, so this matters.
+ */
+const stockCache = new WeakMap<Item, { today: string; stock: Stock }>();
+
 export function stockOf(item: Item, today = todayISO()): Stock {
+  const hit = stockCache.get(item);
+  if (hit && hit.today === today) return hit.stock;
+  const stock = computeStock(item, today);
+  stockCache.set(item, { today, stock });
+  return stock;
+}
+
+function computeStock(item: Item, today: string): Stock {
   const tracking = trackingOf(item);
   const qty = Number(item.quantity) || 0;
   const usage = item.usage_days != null && Number(item.usage_days) > 0 ? Number(item.usage_days) : null;

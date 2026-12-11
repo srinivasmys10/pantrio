@@ -36,12 +36,21 @@ You can scan a receipt, add items by hand, and check "Do I have eggs?" in a seco
 
 **Daily AI limits.** Each person gets 30 receipt scans, 15 recipe requests, 20 recipes added by voice or photo and 100 smart commands a day (reset at midnight Sydney time); a call only counts if the AI actually ran. Change them with the `AI_DAILY_*` settings in `.env.example`, and set `AI_DAILY_LIMIT_ALL_USERS` to cap everyone together. Receipts scanned over the limit are kept and scanned automatically after the reset.
 
+## Measuring speed (`npm run bench`)
+
+`bench/` holds the profiling tools used to tune the app, so the next change can be measured instead of guessed:
+
+- `npm run bench`: times the hot code (kitchen search, +/- taps, replaying offline changes, "Do I have…?") for 300, 1,000 and 3,000 items.
+- `node bench/browser-profile.mjs`, `cpu-profile.mjs`, `trace.mjs`: open a production build (`npm run build && npm start`, with `NEXT_PUBLIC_SUPABASE_URL=http://localhost:54321`) in a throttled phone-sized Chromium against a fake Supabase, and report time to first tile, freezes, and where the main thread goes. `BASE_URL`, `CPU` (throttle, default 4) and `SIZES` can be set.
+
+
 ## Before you go live (security checklist)
 
 The full test checklist (every feature, plus security checks) is in **`TESTING.md`**.
 
 
 - **Turn email confirmation back on** (Supabase → Authentication → Providers → Email → Confirm email). The quick start turns it off for local testing only.
+- **Optional: `SUPABASE_JWT_SECRET`** (Supabase -> Project settings -> JWT, the legacy JWT secret). With it, the API routes check sign-in tokens themselves instead of asking Supabase Auth on every AI request. Server-side only, like the service role key.
 - **Keep `SUPABASE_SERVICE_ROLE_KEY` server-side.** Never prefix it with `NEXT_PUBLIC_`. It's only used by `lib/ai-limits.ts` and `app/api/storage-cleanup`.
 - **Set `CRON_SECRET`** on Vercel so the daily photo clean-up can run.
 - **Set `AI_DAILY_LIMIT_ALL_USERS`** to cap your Gemini bill across everyone (anyone can sign up).

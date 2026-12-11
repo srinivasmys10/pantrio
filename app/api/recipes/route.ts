@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
 import { providerBusy, takeAiQuota } from "@/lib/ai-limits";
+import { userFromToken } from "@/lib/server-auth";
 import { RECIPE_TAGS, pickIngredients } from "@/lib/recipes-core";
 import { levelLabel } from "@/lib/stock";
 import type { Item, RecipeIngredient } from "@/lib/types";
@@ -13,6 +14,9 @@ export const maxDuration = 45;
 
 const MODEL = process.env.GEMINI_RECIPE_MODEL ?? process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
 const DEFAULT_COUNT = 4;
+/** What picking ingredients and writing the prompt use (not photos, barcodes, prices…). */
+const KITCHEN_COLUMNS =
+  "id,name,category,quantity,unit,location,low_threshold,purchase_date,created_at,confirmed_at,tracking,level,usage_days";
 const MAX_EXTRAS = 3; // ingredients to buy per recipe (not counting basics and optional garnishes)
 
 const responseSchema: Schema = {
@@ -65,8 +69,8 @@ export async function POST(req: Request) {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
-  const { data: auth } = await sb.auth.getUser(token);
-  if (!auth?.user) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
+  const user = await userFromToken(token, sb);
+  if (!user) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
 
   const body = ((await req.json().catch(() => ({}))) ?? {}) as Body;
   const today = typeof body.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.today) ? body.today : toISODate(new Date());
@@ -74,18 +78,19 @@ export async function POST(req: Request) {
   const prefs = { quick: !!body.quick, vegetarian: !!body.vegetarian, noExtras: !!body.noExtras };
   const locale = typeof body.locale === "string" ? body.locale.slice(0, 35) : "en-AU";
 
-  // Housekeeping: unsaved ideas older than 8 weeks (also scheduled daily in the database, if pg_cron is on).
-  await sb.rpc("purge_old_recipes");
-
   const since = new Date(Date.now() - 21 * 86_400_000).toISOString();
   const [itemsRes, recentRes] = await Promise.all([
-    sb.from("items").select("*"),
+    sb.from("items").select(KITCHEN_COLUMNS),
     sb.from("recipes").select("title").gte("created_at", since).order("created_at", { ascending: false }).limit(40),
+    // Housekeeping: unsaved ideas older than 8 weeks (also scheduled daily in the database, if pg_cron is
+    // on). Alongside the reads instead of before them; it only touches ideas far older than the 21 days
+    // read above, and a failure here never stops new ideas.
+    sb.rpc("purge_old_recipes").then(() => undefined, () => undefined),
   ]);
   if (itemsRes.error) return NextResponse.json({ error: "Couldn't read your kitchen. Try again." }, { status: 500 });
   if (recentRes.error) return NextResponse.json({ error: setupMessage(recentRes.error) }, { status: 500 });
 
-  const pick = pickIngredients(itemsRes.data as Item[], today);
+  const pick = pickIngredients(itemsRes.data as unknown as Item[], today);
   if (!pick.fresh.length && !pick.staples.length && pick.other.length < 3) {
     return NextResponse.json(
       { error: "Add some food to your kitchen first. Scan a receipt and ideas will follow." },
@@ -118,7 +123,7 @@ export async function POST(req: Request) {
   const prompt = buildPrompt({ count, prefs, locale, freshLines, stapleLines, otherLines, recentTitles, freshIsRecent: pick.freshIsRecent });
 
   // Daily allowance per person (lib/ai-limits.ts)
-  const quota = await takeAiQuota(auth.user.id, "recipes");
+  const quota = await takeAiQuota(user.id, "recipes");
   if (!quota.ok) return quota.response;
 
   let parsed: unknown;

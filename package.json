@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:sql": "vitest run tests/sql",
-    "test:unit": "vitest run tests/unit"
+    "test:unit": "vitest run tests/unit",
+    "bench": "vitest run -c vitest.bench.config.mts"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",
