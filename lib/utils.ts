@@ -25,7 +25,8 @@ const stem = (w: string) =>
         .replace(/(oes|ses|xes|ches|shes)$/, (m) => m.slice(0, -2))
         .replace(/s$/, "");
 
-const tokens = (s: string) => normalize(s).split(" ").filter(Boolean).map(stem);
+/** The stemmed words of a name: "Free-range Eggs" -> ["free", "range", "egg"]. */
+export const tokens = (s: string) => normalize(s).split(" ").filter(Boolean).map(stem);
 
 /**
  * For search boxes (typing as you go): every typed word must START a word in the text,
@@ -33,11 +34,37 @@ const tokens = (s: string) => normalize(s).split(" ").filter(Boolean).map(stem);
  * Don't use this to decide that two things are the same product: see containsWords / sameProduct.
  */
 export function matchesQuery(text: string, query: string) {
-  const q = tokens(query);
-  if (q.length === 0) return true;
-  const words = tokens(text);
-  return q.every((t) => words.some((w) => w.startsWith(t)));
+  return queryMatcher(query)(text);
 }
+
+// The same item text is searched again on every keystroke: remember its words instead of normalising
+// (NFKD + regexes) it every time. Bounded, so it can't grow without limit.
+const wordsCache = new Map<string, string[]>();
+function cachedTokens(text: string) {
+  let w = wordsCache.get(text);
+  if (!w) {
+    w = tokens(text);
+    if (wordsCache.size >= 20_000) wordsCache.clear();
+    wordsCache.set(text, w);
+  }
+  return w;
+}
+
+/**
+ * matchesQuery for a whole list: the typed words are worked out once, not once per item.
+ * Use `const match = queryMatcher(q)` before filtering, then `items.filter((i) => match(i.name))`.
+ */
+export function queryMatcher(query: string): (text: string) => boolean {
+  const q = tokens(query);
+  if (q.length === 0) return () => true;
+  return (text) => {
+    const words = cachedTokens(text);
+    return q.every((t) => words.some((w) => w.startsWith(t)));
+  };
+}
+
+/** Sorts names the way `a.localeCompare(b)` does, without building a collator on every comparison. */
+export const byName = new Intl.Collator().compare;
 
 /**
  * Whole-word check for anything that changes data or answers "do I have it?":
@@ -146,20 +173,32 @@ export const formatShortDate = (iso: string) =>
 
 /* ---------- emoji ---------- */
 
-const KEYWORD_EMOJI: [RegExp, string][] = [
-  [/watermelon/, "🍉"], [/egg/, "🥚"], [/milk/, "🥛"], [/banana/, "🍌"], [/apple/, "🍎"],
-  [/pear/, "🍐"], [/chicken/, "🍗"], [/bacon/, "🥓"], [/beef|steak|mince|lamb|pork/, "🥩"],
-  [/prawn|shrimp/, "🦐"], [/fish|salmon|tuna/, "🐟"], [/croissant/, "🥐"], [/bread|loaf|bun|roll/, "🍞"],
-  [/cheese/, "🧀"], [/butter/, "🧈"], [/rice/, "🍚"], [/pasta|spaghetti|noodle/, "🍝"],
+/**
+ * Turns a list of keywords into a regex that only matches where a word STARTS, so "apple" is found in
+ * "apple juice" but not in "pineapple", and "oil" is not found in "toilet". Where a keyword is short or has
+ * look-alikes (egg/eggplant, rice/licorice) it also ends with \b so only the whole word counts.
+ * Words that can be a compound (blueberry, strawberry) are written with \w* in front.
+ */
+export const atWordStart = (re: RegExp) =>
+  new RegExp(re.source.split("|").map((t) => (t.startsWith("\\b") ? t : `\\b${t}`)).join("|"));
+
+// Order matters (first match wins). When nothing matches with confidence, the category's emoji (or a basket) is used.
+const KEYWORD_EMOJI: [RegExp, string][] = ([
+  [/toilet|tissues?\b|paper towels?/, "🧻"],
+  [/soap|shampoo|detergent|dishwash|body wash|hand wash/, "🧴"],
+  [/pineapples?\b/, "🍍"], [/watermelons?\b/, "🍉"], [/eggs?\b/, "🥚"], [/milk/, "🥛"], [/bananas?\b/, "🍌"], [/apples?\b/, "🍎"],
+  [/pears?\b/, "🍐"], [/chicken/, "🍗"], [/bacon/, "🥓"], [/beef|steak|mince|lamb|pork/, "🥩"],
+  [/prawn|shrimp/, "🦐"], [/fish|salmon|tuna/, "🐟"], [/croissant/, "🥐"], [/bread|loaf|buns?\b|rolls?\b/, "🍞"],
+  [/cheese/, "🧀"], [/peanut|almond|cashew|walnut|pistachio|nuts?\b/, "🥜"], [/butter/, "🧈"], [/rice\b/, "🍚"], [/pasta|spaghetti|noodle/, "🍝"],
   [/tomato/, "🍅"], [/carrot/, "🥕"], [/potato/, "🥔"], [/onion/, "🧅"], [/garlic/, "🧄"],
-  [/avocado/, "🥑"], [/lemon|lime/, "🍋"], [/orange|mandarin/, "🍊"], [/grape/, "🍇"],
-  [/berr/, "🍓"], [/broccoli/, "🥦"], [/lettuce|spinach|salad|kale/, "🥬"], [/cucumber/, "🥒"],
-  [/zucchini|courgette/, "🥒"], [/capsicum|pepper/, "🫑"], [/mushroom/, "🍄"], [/corn/, "🌽"], [/coffee/, "☕"], [/\btea\b/, "🍵"],
-  [/juice/, "🧃"], [/water/, "💧"], [/beer|wine/, "🍷"], [/chocolate/, "🍫"], [/ice cream/, "🍨"],
-  [/yoghurt|yogurt/, "🥣"], [/cereal|oat/, "🥣"], [/honey/, "🍯"], [/oil/, "🫒"], [/salt/, "🧂"],
-  [/biscuit|cookie/, "🍪"], [/chip|crisp/, "🥔"], [/toilet|tissue|paper towel/, "🧻"],
-  [/soap|shampoo|detergent|wash/, "🧴"],
-];
+  [/avocado/, "🥑"], [/lemon\b|lemons\b|limes?\b/, "🍋"], [/orange|mandarin/, "🍊"], [/grape/, "🍇"],
+  [/\w*berr/, "🍓"], [/broccoli/, "🥦"], [/lettuce|spinach|salad|kale/, "🥬"], [/cucumber/, "🥒"],
+  // "pepper" alone could be black pepper or a capsicum, so only the unambiguous names get the bell pepper
+  [/zucchini|courgette/, "🥒"], [/eggplant|aubergine/, "🍆"], [/popcorn/, "🍿"], [/capsicum|bell peppers?|red peppers?|green peppers?|yellow peppers?/, "🫑"], [/mushroom/, "🍄"], [/corn\b/, "🌽"], [/coffee/, "☕"], [/tea\b/, "🍵"],
+  [/juice/, "🧃"], [/water\b/, "💧"], [/beer|wine/, "🍷"], [/chocolate/, "🍫"], [/ice cream/, "🍨"],
+  [/yoghurt|yogurt/, "🥣"], [/cereal|oats?\b/, "🥣"], [/honey/, "🍯"], [/oil\b/, "🫒"], [/salt\b/, "🧂"],
+  [/biscuit|cookie/, "🍪"], [/chips?\b|crisps?\b/, "🥔"],
+] as [RegExp, string][]).map(([re, e]) => [atWordStart(re), e]);
 
 const CATEGORY_EMOJI: Record<string, string> = {
   Produce: "🥦",
@@ -175,8 +214,17 @@ const CATEGORY_EMOJI: Record<string, string> = {
   Other: "🛒",
 };
 
+// Same name, same emoji: remembered, so lists don't run ~50 regexes per row on every render.
+const emojiCache = new Map<string, string>();
+
 export function emojiFor(name: string, category?: string) {
-  const n = normalize(name);
-  for (const [re, e] of KEYWORD_EMOJI) if (re.test(n)) return e;
-  return CATEGORY_EMOJI[category ?? ""] ?? "🛒";
+  const key = `${category ?? ""}\u0000${name}`;
+  let emoji = emojiCache.get(key);
+  if (emoji === undefined) {
+    const n = normalize(name);
+    emoji = KEYWORD_EMOJI.find(([re]) => re.test(n))?.[1] ?? CATEGORY_EMOJI[category ?? ""] ?? "🛒";
+    if (emojiCache.size >= 2000) emojiCache.clear(); // can't grow without limit
+    emojiCache.set(key, emoji);
+  }
+  return emoji;
 }

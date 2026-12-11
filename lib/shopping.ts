@@ -3,7 +3,8 @@
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "./auth";
-import { enqueue, readOps, requestSync, round2, uuid, type Op } from "./offline";
+import { enqueueMany, readOps, requestSync, round2, uuid, type Op } from "./offline";
+import { readSaved, saveLater } from "./saved";
 import { supabase } from "./supabase";
 import type { Item, ListEntry } from "./types";
 import { containsWords, nameKey } from "./utils";
@@ -30,14 +31,7 @@ export function applyListOps(entries: ListEntry[], ops: Op[]): ListEntry[] {
   return out;
 }
 
-function readCache(uid: string): ListEntry[] | undefined {
-  try {
-    const raw = localStorage.getItem(cacheKey(uid));
-    return raw ? (JSON.parse(raw) as ListEntry[]) : undefined;
-  } catch {
-    return undefined;
-  }
-}
+const readCache = (uid: string) => readSaved<ListEntry[]>(cacheKey(uid));
 
 export function useShoppingList() {
   const uid = useAuth().user?.id;
@@ -47,9 +41,7 @@ export function useShoppingList() {
     queryFn: async () => {
       const { data, error } = await supabase.from("shopping_list").select("*").order("created_at");
       if (error) throw error;
-      try {
-        localStorage.setItem(cacheKey(uid!), JSON.stringify(data));
-      } catch {}
+      saveLater(cacheKey(uid!), data); // written when the browser is idle
       return applyListOps(data as ListEntry[], readOps(uid!));
     },
     initialData: () => {
@@ -79,7 +71,7 @@ export function useShoppingActions() {
 
     const commit = (ops: Op[]) => {
       if (!uid || !ops.length) return;
-      ops.forEach((op) => enqueue(uid, op));
+      enqueueMany(uid, ops); // one write to the device for the whole change
       qc.setQueryData<ListEntry[]>(SHOPPING_KEY, (old) => applyListOps(old ?? [], ops));
       requestSync();
     };

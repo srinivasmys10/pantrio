@@ -13,7 +13,7 @@ import { useItems } from "@/lib/inventory";
 import { useRecipes } from "@/lib/recipes";
 import { useShoppingList } from "@/lib/shopping";
 import type { Item } from "@/lib/types";
-import { cn, matchesQuery, todayISO } from "@/lib/utils";
+import { cn, queryMatcher, todayISO } from "@/lib/utils";
 import { AnswerCard } from "./answer-card";
 import { useCapture } from "./capture";
 import { useItemDialog } from "./item-dialog";
@@ -95,10 +95,11 @@ export function CommandBar({ initial, onClose }: { initial: string; onClose: () 
         },
       });
     }
-    for (const it of items.filter((i) => matchesQuery(`${i.name} ${i.category}`, text)).slice(0, 5)) {
+    const match = queryMatcher(text);
+    for (const it of items.filter((i) => match(`${i.name} ${i.category}`)).slice(0, 5)) {
       out.push({ id: `i-${it.id}`, label: it.name, item: it, run: () => go(() => openItem(it)) });
     }
-    out.push(...nav.filter((n) => matchesQuery(n.label, text)));
+    out.push(...nav.filter((n) => match(n.label)));
     if (!command && !out.length) {
       out.push({
         id: "run",

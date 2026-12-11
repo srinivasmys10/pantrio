@@ -9,7 +9,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "./auth";
-import { enqueue, readOps, requestSync, uuid, type Op } from "./offline";
+import { enqueueMany, readOps, requestSync, uuid, type Op } from "./offline";
 import { summarize, useRecipes, type KitchenIndex } from "./recipes";
 import { stockOf, trackingOf } from "./stock";
 import { isOnList } from "./shopping";
@@ -476,7 +476,7 @@ export function usePlanActions() {
     /** Applies changes to every week on screen, saves them on the device and syncs them. */
     const commit = (ops: Op[]) => {
       if (!uid || !ops.length) return;
-      ops.forEach((op) => enqueue(uid, op));
+      enqueueMany(uid, ops); // one write to the device for the whole change
       for (const [key, data] of qc.getQueriesData<PlanEntry[]>({ queryKey: PLAN_KEY })) {
         const start = key[1];
         // Week lists only (["meal-plan", "2026-12-07"]); the calendar's day lists refresh from the server

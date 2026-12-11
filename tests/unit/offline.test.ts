@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  applyOps, clearLocal, discardFailed, enqueue, forgetCachedItems, readBase, readFailed, readOps, retryFailed, round2,
+  applyOps, clearLocal, discardFailed, enqueue, enqueueMany, forgetCachedItems, readBase, readFailed, readOps, readPendingPurchases, retryFailed, round2,
   startSync, syncNow, uuid, writeBase, type Op,
 } from "@/lib/offline";
+import { flushSaved } from "@/lib/saved";
 import { emit, store, setOnline } from "../setup";
 import { installFakeServer, pgError } from "../helpers/fake-server";
 import { makeId, makeItem, makePurchase } from "../helpers/factories";
@@ -198,10 +199,58 @@ describe("enqueue (the outbox on this device)", () => {
     enqueue(uid, { id: makeId(), kind: "plan_delete", entryId: p.id });
     expect(readOps(uid)).toEqual([]);
   });
+  it("enqueueMany applies the same clean-up rules, with one write to the device", () => {
+    const row = makeItem();
+    const set = vi.spyOn(store, "set");
+    enqueueMany(uid, [insert(row), delta(row.id, 1), delta(row.id, 2), { id: makeId(), kind: "purchase", itemId: row.id, row: makePurchase({ item_id: row.id }) }]);
+    expect(set.mock.calls.filter(([k]) => k === `pantrio:outbox:${uid}`)).toHaveLength(1);
+    expect(readOps(uid).map((o) => o.kind)).toEqual(["insert", "delta", "purchase"]);
+    expect((readOps(uid)[1] as { delta: number }).delta).toBe(3);
+    set.mockRestore();
+  });
+  it("enqueueMany with nothing does nothing", () => {
+    enqueueMany(uid, []);
+    expect(store.has(`pantrio:outbox:${uid}`)).toBe(false);
+  });
   it("the outbox is private to each user", () => {
     const other = newUid();
     enqueue(uid, delta("x", 1));
     expect(readOps(other)).toEqual([]);
+  });
+});
+
+describe("readPendingPurchases (what the Spending page shows before it syncs)", () => {
+  const purchase = (itemId = "i1"): Op => ({ id: makeId(), kind: "purchase", itemId, row: makePurchase({ item_id: itemId }) });
+
+  it("nothing queued: an empty list, the same one every time", () => {
+    expect(readPendingPurchases(uid)).toEqual([]);
+    expect(readPendingPurchases(uid)).toBe(readPendingPurchases(uid));
+  });
+  it("lists queued purchase rows, in order", () => {
+    const a = purchase(), b = purchase();
+    enqueueMany(uid, [a, delta("x", 1), b]);
+    expect(readPendingPurchases(uid).map((p) => p.id)).toEqual([(a as { row: { id: string } }).row.id, (b as { row: { id: string } }).row.id]);
+  });
+  it("stays the same array when other changes come and go", () => {
+    enqueue(uid, purchase());
+    const before = readPendingPurchases(uid);
+    enqueue(uid, delta("x", 1));
+    enqueue(uid, delta("y", -1));
+    expect(readPendingPurchases(uid)).toBe(before);
+  });
+  it("stays the same array when another tab rewrites the outbox with the same purchases", () => {
+    enqueue(uid, purchase());
+    const before = readPendingPurchases(uid);
+    store.set(`pantrio:outbox:${uid}`, JSON.stringify([...readOps(uid), delta("z", 1)]));
+    emit("storage", { key: `pantrio:outbox:${uid}` });
+    expect(readPendingPurchases(uid)).toBe(before);
+  });
+  it("changes when a purchase is added", () => {
+    enqueue(uid, purchase());
+    const before = readPendingPurchases(uid);
+    enqueue(uid, purchase());
+    expect(readPendingPurchases(uid)).not.toBe(before);
+    expect(readPendingPurchases(uid)).toHaveLength(2);
   });
 });
 
@@ -238,6 +287,17 @@ describe("cached item list and signing out", () => {
     expect(readBase(other)).toBeDefined();
     expect(store.get("pantrio:theme")).toBe("dark");
     expect(store.get("unrelated")).toBe("1");
+  });
+  it("the item list is saved when the browser is idle, and a save still waiting is cancelled on sign-out", () => {
+    writeBase(uid, [makeItem()]);
+    expect(store.has(`pantrio:items:${uid}`)).toBe(false); // not yet
+    expect(readBase(uid)).toHaveLength(1); // but already readable
+    clearLocal(uid);
+    flushSaved();
+    expect(store.has(`pantrio:items:${uid}`)).toBe(false);
+    writeBase(uid, [makeItem()]);
+    flushSaved();
+    expect(JSON.parse(store.get(`pantrio:items:${uid}`)!)).toHaveLength(1);
   });
   it("another tab changing the outbox is picked up", () => {
     enqueue(uid, delta("x", 1));
@@ -302,6 +362,58 @@ describe("sending changes to the server", () => {
     expect(readOps(uid)).toEqual([]);
     expect(synced).toBeGreaterThanOrEqual(1);
     expect(failures).toEqual([]);
+  });
+
+  it("sends a run of creates for the same table as one request, in order", async () => {
+    server = installFakeServer();
+    const rows = [makeItem({ id: "b1" }), makeItem({ id: "b2" }), makeItem({ id: "b3" })];
+    enqueueMany(uid, [
+      ...rows.map((row): Op => ({ id: makeId(), kind: "insert", row })),
+      { id: makeId(), kind: "delta", itemId: "b1", delta: 1 },
+      ...rows.map((r): Op => ({ id: makeId(), kind: "purchase", itemId: r.id, row: makePurchase({ item_id: r.id }) })),
+    ]);
+    begin();
+    await settle();
+    expect(server.calls.map((c) => `${c.method} ${c.path.replace("/rest/v1/", "")}`)).toEqual(["POST items", "POST rpc/apply_quantity_delta", "POST purchases"]);
+    const [ins] = server.to("items");
+    expect(ins.body.map((r: { id: string }) => r.id)).toEqual(["b1", "b2", "b3"]);
+    expect(ins.body[0]).not.toHaveProperty("created_at");
+    expect(ins.body[0]).not.toHaveProperty("updated_at");
+    expect(server.to("purchases")[0].body).toHaveLength(3);
+    expect(readOps(uid)).toEqual([]);
+  });
+
+  it("a batch where some rows already landed is sent again one by one, and nothing is lost or doubled", async () => {
+    server = installFakeServer((c) => {
+      if (!c.path.endsWith("/items")) return;
+      if (Array.isArray(c.body) || c.body?.id === "landed") return pgError(409, "23505", "duplicate key");
+    });
+    enqueueMany(uid, [insert(makeItem({ id: "landed" })), insert(makeItem({ id: "fresh" }))]);
+    begin();
+    await settle();
+    expect(server.to("items").map((c) => (Array.isArray(c.body) ? "batch" : c.body.id))).toEqual(["batch", "landed", "fresh"]);
+    expect(readFailed(uid)).toEqual([]);
+    expect(failures).toEqual([]);
+  });
+
+  it("a batch that hits a connection problem is kept whole and retried", async () => {
+    vi.useFakeTimers();
+    server = installFakeServer(() => pgError(503, "XX000", "try later"));
+    enqueueMany(uid, [insert(), insert(), insert()]);
+    begin();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(server.calls).toHaveLength(1);
+    expect(readOps(uid)).toHaveLength(3);
+    expect(readOps(uid).every((o) => o.attempted)).toBe(true);
+  });
+
+  it("tells the app which kinds of change reached the server", async () => {
+    server = installFakeServer();
+    const kinds: string[] = [];
+    enqueueMany(uid, [{ id: makeId(), kind: "list_insert", row: listRow() }, delta("x", 1)]);
+    stop = startSync(uid, { onSynced: (k) => kinds.push(...k), onFailed() {} });
+    await settle();
+    expect(new Set(kinds)).toEqual(new Set(["list_insert", "delta"]));
   });
 
   it("clamps a set-quantity to zero before sending", async () => {
@@ -477,6 +589,19 @@ describe("changes the server refuses are parked, not lost", () => {
     expect(saved[0].message).toMatch(/check constraint/);
     expect(Date.parse(saved[0].at)).toBeGreaterThan(0);
     expect(saved[0].op.attempted).toBeUndefined();
+  });
+
+  it("a refused row in a batch parks only that change; the rest of the batch still goes through", async () => {
+    enqueueMany(uid, [
+      { id: "b1", kind: "insert", row: makeItem({ id: "ok-b1", name: "Milk" }) },
+      { id: "b2", kind: "insert", row: makeItem({ id: "bad-b2", name: "BAD" }) },
+      { id: "b3", kind: "insert", row: makeItem({ id: "ok-b3", name: "Rice" }) },
+    ]);
+    await syncNow();
+    await settle();
+    expect(readFailed(uid).map((f) => f.op.id)).toEqual(["b2"]);
+    expect(reported).toEqual([{ message: "new row violates check constraint", count: 1 }]);
+    expect(server.to("items").map((c) => (Array.isArray(c.body) ? "batch" : c.body.id))).toEqual(["batch", "ok-b1", "bad-b2", "ok-b3"]);
   });
 
   it("a refused edit parks only itself", async () => {

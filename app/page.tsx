@@ -1,18 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChefHat, ChevronRight, CircleCheck, CircleHelp, Plus, Receipt, ScanLine, Search, ShoppingBasket, ShoppingCart, Timer, X } from "lucide-react";
+import { Check, ChefHat, ChevronRight, CircleCheck, CircleHelp, PencilLine, Plus, Receipt, ScanLine, Search, ShoppingBasket, ShoppingCart, Timer, X } from "lucide-react";
+import { AnswerCard } from "@/components/answer-card";
 import { useCapture } from "@/components/capture";
 import { checkInItems } from "@/components/check-in-banner";
 import { useCommandBar } from "@/components/command-bar";
 import { ItemPhoto } from "@/components/item-photo";
 import { LevelButtons } from "@/components/level-control";
-import { TodayMenu } from "@/components/meal-plan";
+import { TodayMenu } from "@/components/today-menu"; // not ./meal-plan: that would pull the whole planner into this page
 import { Button, buttonClass } from "@/components/ui";
+import { answerFor, isQuestion } from "@/lib/answer";
 import { useAuth } from "@/lib/auth";
 import { memberName, useHousehold } from "@/lib/household";
+import { useItemDialog } from "@/components/item-dialog";
 import { useItems } from "@/lib/inventory";
 import { useWeekPlan, useWeekStart, weekStartOf } from "@/lib/meal-plan";
 import { useQuickActions } from "@/lib/quick-actions";
@@ -29,7 +32,8 @@ type Card =
   | { k: "receipts"; ids: string[]; items: number; stores: string[] }
   | { k: "recipe"; recipe: Recipe }
   | { k: "cook"; fresh: string[] }
-  | { k: "use"; items: Item[] };
+  | { k: "use"; items: Item[] }
+  | { k: "start" };
 
 function greeting() {
   const h = new Date().getHours();
@@ -45,8 +49,6 @@ export default function TodayPage() {
   const { data: list = [] } = useShoppingList();
   const receipts = useReceiptQueue();
   const { recipes } = useRecipes();
-  const { openCommand } = useCommandBar();
-  const { openCapture } = useCapture();
   const kitchen = useMemo(() => kitchenIndex(items), [items]);
   const weekStart = useWeekStart();
   const { data: plan } = useWeekPlan(weekStartOf(todayISO(), weekStart));
@@ -83,6 +85,8 @@ export default function TodayPage() {
 
     const soon = items.filter((i) => isExpiringSoon(i) || (stockOf(i).check === "soon" && trackingOf(i) === "perishable"));
     if (soon.length && out.length < 3) out.push({ k: "use", items: soon.slice(0, 4) });
+    // Brand new (or emptied) kitchen: the one thing to do is get food in.
+    if (!items.length && !out.length) out.push({ k: "start" });
     return out.slice(0, 3);
   }, [items, receipts, recipes, kitchen, dinnerPlanned]);
 
@@ -100,143 +104,160 @@ export default function TodayPage() {
         {firstName ? `, ${titleCase(firstName)}` : ""}
       </h1>
 
-      <button
-        type="button"
-        onClick={() => openCommand()}
-        className="mt-4 flex w-full items-center gap-3 rounded-2xl border border-zinc-200 bg-white px-4 py-3.5 text-left text-zinc-500 transition hover:border-zinc-300 md:px-5 md:py-4 dark:border-zinc-800 dark:bg-zinc-900"
-      >
-        <Search className="size-5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">Do I have…? Or tell Pantrio what you did</span>
-        <kbd className="hidden rounded-md border border-zinc-200 px-1.5 text-xs sm:block dark:border-zinc-700">⌘K</kbd>
-      </button>
+      {/* The main question, right here: type it and the answer appears under it. */}
+      {items.length > 0 && <AskBar items={items} list={list} />}
 
-      {/* Phones: the menu here and "I'm at the shop" further down. Laptops: side by side, full width. */}
-      <div className="mt-4 grid gap-3 md:grid-cols-2">
+      {/* One thing to do next (everything else follows, all visible: nothing hides behind a swipe). */}
+      <NextUp cards={cards} />
+
+      {/* Quieter shortcuts */}
+      <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
         <TodayMenu className="h-full" />
-        <ShopLink toBuy={toBuy} className="hidden h-full md:flex" />
+        <ShopLink toBuy={toBuy} className="h-full" />
       </div>
 
-      <div className="mb-3 mt-6 flex items-baseline justify-between">
-        <h2 className="font-sans text-base font-extrabold tracking-normal">{cards.length ? "Needs you today" : "Today"}</h2>
-      </div>
-      <CardStack cards={cards} />
-
-      <ShopLink toBuy={toBuy} className="mt-5 md:hidden" />
-
-      <h2 className="mb-3 mt-7 font-sans text-base font-extrabold tracking-normal">Your kitchen</h2>
-      {items.length === 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-dashed border-zinc-300 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
-          <p className="text-sm text-zinc-500">Nothing here yet. Scan a receipt and everything goes in at once.</p>
-          <Button onClick={() => openCapture("receipt")}>
-            <ScanLine className="size-4" /> Scan a receipt
-          </Button>
-        </div>
-      ) : (
-        <div className={cn("grid gap-2", shelves.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")}>
-          {shelves.map((s) => (
-            <button
-              key={s.loc}
-              type="button"
-              onClick={() => router.push(`/kitchen?shelf=${s.loc}`)}
-              className="rounded-2xl border border-zinc-200/80 bg-white p-3 text-left transition hover:border-zinc-300 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900"
-            >
-              <span className="block font-bold">{LOCATION_LABEL[s.loc]}</span>
-              <span className="block text-sm text-zinc-500">{s.n} items</span>
-              <span className={cn("mt-1 block text-xs font-bold", s.low ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400")}>
-                {s.low ? `${s.low} running low` : "All good"}
-              </span>
-            </button>
-          ))}
-        </div>
+      {items.length > 0 && (
+        <>
+          <h2 className="mb-3 mt-7 font-sans text-base font-extrabold tracking-normal">Your kitchen</h2>
+          <div className={cn("grid gap-2", shelves.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")}>
+            {shelves.map((s) => (
+              <button
+                key={s.loc}
+                type="button"
+                onClick={() => router.push(`/kitchen?shelf=${s.loc}`)}
+                className="rounded-2xl border border-zinc-200/80 bg-white p-3 text-left transition hover:border-zinc-300 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900"
+              >
+                <span className="block font-bold">{LOCATION_LABEL[s.loc]}</span>
+                <span className="block text-sm text-zinc-500">{s.n} items</span>
+                <span className={cn("mt-1 block text-xs font-bold", s.low ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400")}>
+                  {s.low ? `${s.low} running low` : "All good"}
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
       )}
     </div>
   );
 }
 
-/** "I'm at the shop": opens store mode. */
+/* ---------------------------------------------------------------- "Do I have…?" */
+
+/** Said as an instruction rather than asked ("used the last of the milk"): the command bar handles those. */
+const ACTION = /^(add|used|use|finished|bought|buy|plan|put|remove|took|take|threw|ate|cooked|had|we (used|ate|bought|finished|ran)|i (used|ate|bought|finished|ran))\b/i;
+
+/**
+ * The home screen's main action. It is a real input (it used to be a button that opened a pop-up before you
+ * could type), and the answer shows right under it with its next step: add to list, still have it.
+ * Instructions ("used the last of the milk") go to the command bar with your words already filled in.
+ */
+function AskBar({ items, list }: { items: Item[]; list: ReturnType<typeof useShoppingList>["data"] }) {
+  const { openCommand } = useCommandBar();
+  const [q, setQ] = useState("");
+  const text = q.trim();
+  const isAction = text.length > 1 && !isQuestion(text) && ACTION.test(text);
+  const answer = useMemo(() => (text.length > 1 && !isAction ? answerFor(items, text, list ?? []) : null), [items, text, list, isAction]);
+
+  return (
+    <div className="mt-4">
+      <form
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (isAction) openCommand(text);
+          else (document.activeElement as HTMLElement | null)?.blur(); // answer is already showing: put the keyboard away
+        }}
+        className="relative"
+      >
+        <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-zinc-400" />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Do I have…?  eggs, milk, rice"
+          aria-label="Do I have…? Type what you're looking for"
+          inputMode="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          className="h-14 w-full rounded-2xl border-2 border-zinc-200 bg-white pl-12 pr-11 text-base font-semibold outline-none transition placeholder:font-normal placeholder:text-zinc-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 dark:border-zinc-800 dark:bg-zinc-900"
+        />
+        {q && (
+          <button type="button" aria-label="Clear" onClick={() => setQ("")} className="absolute right-2.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+            <X className="size-4" />
+          </button>
+        )}
+      </form>
+      {answer && <AnswerCard answer={answer} className="mt-3" />}
+      {isAction && (
+        <button
+          type="button"
+          onClick={() => openCommand(text)}
+          className="mt-3 flex w-full items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-left font-bold text-emerald-900 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-100"
+        >
+          <PencilLine className="size-5 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">Do this: “{text}”</span>
+          <ChevronRight className="size-5 shrink-0 opacity-60" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Store mode (big search, list by aisle). A quiet row: it's a shortcut, not the point of the screen. */
 function ShopLink({ toBuy, className }: { toBuy: number; className?: string }) {
   return (
     <Link
       href="/store"
       className={cn(
-        "flex w-full items-center gap-3 rounded-3xl bg-zinc-900 p-4 text-white transition hover:bg-zinc-800 md:p-5 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white",
+        "flex w-full items-center gap-3 rounded-3xl border border-zinc-200/80 bg-white p-4 transition hover:border-zinc-300 hover:shadow-md md:p-5 dark:border-zinc-800 dark:bg-zinc-900",
         className,
       )}
     >
-      <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-white">
+      <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
         <ShoppingCart className="size-5" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-bold">I&apos;m at the shop</span>
-        <span className="block truncate text-sm opacity-70">
-          {toBuy ? `${toBuy} thing${toBuy === 1 ? "" : "s"} on your list` : "Your list is empty"} · big “Do I have…?” search
-        </span>
+        <span className="block text-xs font-bold uppercase tracking-wide text-zinc-500">At the shop?</span>
+        <span className="block truncate font-bold">{toBuy ? `${toBuy} thing${toBuy === 1 ? "" : "s"} to buy` : "Your list is empty"}</span>
       </span>
-      <ChevronRight className="size-5 shrink-0 opacity-70" />
+      <ChevronRight className="size-5 shrink-0 text-zinc-400" />
     </Link>
   );
 }
 
 /* ---------------------------------------------------------------- cards */
 
-/** Phones: one card at a time, swipe sideways. Laptops: side by side. */
-function CardStack({ cards }: { cards: Card[] }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState(0);
-
+/** The first card is the one thing to do next; any others follow it, all in view. Laptops: side by side. */
+function NextUp({ cards }: { cards: Card[] }) {
   if (!cards.length) {
     return (
-      <div className="flex items-start gap-3 rounded-3xl border border-zinc-200/80 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <CircleCheck className="size-7 shrink-0 text-emerald-600" />
-        <div>
-          <p className="font-display text-xl font-bold">You&apos;re all caught up</p>
-          <p className="mt-1 text-sm text-zinc-500">Nothing needs you right now. Pantrio asks here when something might be finished.</p>
-        </div>
+      <div className="mt-5 flex items-center gap-3 rounded-3xl border border-zinc-200/80 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+        <CircleCheck className="size-6 shrink-0 text-emerald-600" />
+        <p className="text-sm text-zinc-500">
+          <span className="font-bold text-zinc-900 dark:text-zinc-100">You&apos;re all caught up.</span> Pantrio asks here when something might be finished.
+        </p>
       </div>
     );
   }
-
   return (
-    <>
-      <div
-        ref={ref}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          const w = el.firstElementChild instanceof HTMLElement ? el.firstElementChild.offsetWidth + 12 : el.clientWidth;
-          setAt(Math.round(el.scrollLeft / w));
-        }}
-        className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0"
-      >
+    <section className="mt-5" aria-label="Next up">
+      <h2 className="mb-3 font-sans text-base font-extrabold tracking-normal">{cards[0].k === "start" ? "Get started" : "Next up"}</h2>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         {cards.map((c, i) => (
-          <div key={i} className="w-[88%] shrink-0 snap-center md:w-auto">
-            <TodayCard card={c} />
-          </div>
+          <TodayCard key={i} card={c} primary={i === 0} />
         ))}
       </div>
-      {cards.length > 1 && (
-        <div className="mt-3 flex justify-center gap-1.5 md:hidden">
-          {cards.map((_, i) => (
-            <button
-              key={i}
-              type="button"
-              aria-label={`Card ${i + 1}`}
-              onClick={() => {
-                const el = ref.current;
-                const child = el?.children[i];
-                if (child instanceof HTMLElement) el?.scrollTo({ left: child.offsetLeft - 16, behavior: "smooth" });
-              }}
-              className={cn("h-2 rounded-full transition-all", i === at ? "w-6 bg-emerald-600" : "w-2 bg-zinc-300 dark:bg-zinc-700")}
-            />
-          ))}
-        </div>
-      )}
-    </>
+    </section>
   );
 }
 
-function Shell({ label, icon, tone = "brand", children }: { label: string; icon: ReactNode; tone?: "brand" | "warn"; children: ReactNode }) {
+function Shell({ label, icon, tone = "brand", primary, children }: { label: string; icon: ReactNode; tone?: "brand" | "warn"; primary?: boolean; children: ReactNode }) {
   return (
-    <div className="flex h-full min-h-[236px] flex-col gap-2.5 rounded-3xl border border-zinc-200/80 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+    <div
+      className={cn(
+        "flex h-full flex-col gap-2.5 rounded-3xl border bg-white p-5 dark:bg-zinc-900",
+        primary ? "border-emerald-600/40 shadow-md shadow-emerald-900/5 dark:border-emerald-500/40" : "border-zinc-200/80 dark:border-zinc-800",
+      )}
+    >
       <span className={cn("flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider", tone === "warn" ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400")}>
         {icon} {label}
       </span>
@@ -245,10 +266,11 @@ function Shell({ label, icon, tone = "brand", children }: { label: string; icon:
   );
 }
 
-function TodayCard({ card }: { card: Card }) {
+function TodayCard({ card, primary }: { card: Card; primary?: boolean }) {
   const qa = useQuickActions();
   const router = useRouter();
   const { openCapture } = useCapture();
+  const { openItem } = useItemDialog();
   const { data: items = [] } = useItems();
   const { data: list = [] } = useShoppingList();
   const kitchen = useMemo(() => kitchenIndex(items), [items]);
@@ -257,7 +279,7 @@ function TodayCard({ card }: { card: Card }) {
     const item = items.find((i) => i.id === card.item.id) ?? card.item;
     const s = stockOf(item);
     return (
-      <Shell label="Quick check" icon={<CircleHelp className="size-4" />} tone="warn">
+      <Shell label="Quick check" icon={<CircleHelp className="size-4" />} tone="warn" primary={primary}>
         <div className="flex items-center gap-4">
           <ItemPhoto item={item} size={68} stock={s} />
           <div className="min-w-0">
@@ -288,10 +310,27 @@ function TodayCard({ card }: { card: Card }) {
     );
   }
 
+  if (card.k === "start") {
+    return (
+      <Shell label="First step" icon={<ScanLine className="size-4" />} primary={primary}>
+        <p className="font-display text-xl font-bold leading-tight">Scan your last receipt</p>
+        <p className="text-sm text-zinc-500">Everything on it goes into your kitchen at once, with prices. No typing.</p>
+        <div className="mt-auto flex gap-2">
+          <Button className="flex-1" onClick={() => openCapture("receipt")}>
+            <ScanLine className="size-4" /> Scan a receipt
+          </Button>
+          <Button variant="secondary" onClick={() => openItem()}>
+            <PencilLine className="size-4" /> By hand
+          </Button>
+        </div>
+      </Shell>
+    );
+  }
+
   if (card.k === "receipts") {
     const n = card.ids.length;
     return (
-      <Shell label="Receipts" icon={<Receipt className="size-4" />}>
+      <Shell label="Receipts" icon={<Receipt className="size-4" />} primary={primary}>
         <p className="font-display text-xl font-bold leading-tight">
           {n} receipt{n === 1 ? "" : "s"} ready to review
         </p>
@@ -313,7 +352,7 @@ function TodayCard({ card }: { card: Card }) {
     const s = summarize(r, kitchen);
     const missing = s.toBuy.filter((x) => !isOnList(list, x.state.item?.name ?? titleCase(x.ing.name)));
     return (
-      <Shell label="Tonight" icon={<ChefHat className="size-4" />}>
+      <Shell label="Tonight" icon={<ChefHat className="size-4" />} primary={primary}>
         <p className="font-display text-xl font-bold leading-tight">
           {r.emoji ? `${r.emoji} ` : ""}
           {r.title}
@@ -356,7 +395,7 @@ function TodayCard({ card }: { card: Card }) {
 
   if (card.k === "cook") {
     return (
-      <Shell label="Tonight" icon={<ChefHat className="size-4" />}>
+      <Shell label="Tonight" icon={<ChefHat className="size-4" />} primary={primary}>
         <p className="font-display text-xl font-bold leading-tight">What can you cook?</p>
         <p className="text-sm text-zinc-500">Ideas with your {card.fresh.join(", ")} and the staples you have.</p>
         <div className="mt-auto flex gap-2">
@@ -370,7 +409,7 @@ function TodayCard({ card }: { card: Card }) {
 
   const names = card.items.map((i) => i.name);
   return (
-    <Shell label="Use soon" icon={<Timer className="size-4" />} tone="warn">
+    <Shell label="Use soon" icon={<Timer className="size-4" />} tone="warn" primary={primary}>
       <div className="flex -space-x-3">
         {card.items.map((i) => (
           <ItemPhoto key={i.id} item={i} size={52} className="rounded-full bg-white ring-2 ring-white dark:bg-zinc-900 dark:ring-zinc-900" />

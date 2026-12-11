@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { AISLES, aisleFor, foodInfo, guessPlacement, toneFor } from "@/lib/food";
 
 describe("foodInfo (picture and category from a name)", () => {
+  it("remembers answers, but a caller can't change the remembered one", () => {
+    const a = foodInfo("Full Cream Milk");
+    a.icon = "egg";
+    expect(foodInfo("Full Cream Milk")).toEqual({ icon: "milk", category: "Dairy & Eggs" });
+  });
   it.each([
     ["Full Cream Milk", "milk", "Dairy & Eggs"], ["Free Range Eggs", "egg", "Dairy & Eggs"], ["Cheddar Cheese", "cheese", "Dairy & Eggs"], ["Greek Yoghurt", "yoghurt", "Dairy & Eggs"],
     ["Almond Milk", "milk", "Dairy & Eggs"], ["Peanut Butter", "nut", "Pantry Staples"], ["Ice Cream", "icecream", "Frozen"], ["Frozen Peas", "frozen", "Frozen"],
@@ -43,6 +48,21 @@ describe("rules that could clash", () => {
     expect(guessPlacement("Corn Chips").category).toBe("Snacks");
     for (const name of ["Corn", "Sweetcorn", "Corn on the cob"]) expect(foodInfo(name), name).toEqual({ icon: "veg", category: "Produce" });
     expect(foodInfo("Popcorn").icon).toBe("snack");
+  });
+});
+
+describe("a keyword only counts at the start of a word", () => {
+  it.each([
+    ["Pineapple", "berry"], ["Pineapple Juice", "berry"], ["Apple", "apple"], ["Green Apples", "apple"], ["Pears", "apple"], ["Watermelon", "berry"], ["Rockmelon", "berry"],
+    ["Toilet Paper", "clean"], ["Hand Wash", "care"], ["Eggplant", "veg"], ["Goat Cheese", "cheese"], ["Potato Chips", "snack"], ["Bell Pepper", "veg"], ["Red Capsicum", "veg"],
+    ["Blueberries", "berry"], ["Raspberries", "berry"], ["Strawberries", "berry"], ["Lemonade", "drink"], ["Lemon", "citrus"], ["Limes", "citrus"],
+  ])("%s -> %s", (name, icon) => expect(foodInfo(name).icon).toBe(icon));
+  it.each([["Pineapple", "apple"], ["Toilet Paper", "oil"], ["Licorice", "grain"], ["Goat Cheese", "grain"], ["Eggplant", "egg"], ["Lemonade", "citrus"]])("%s is not %s", (name, wrong) => expect(foodInfo(name).icon).not.toBe(wrong));
+  it("uses the category's picture, or a basket, when it isn't sure", () => {
+    expect(foodInfo("Pepper")).toEqual({ icon: "basket", category: null });
+    expect(foodInfo("Black Pepper")).toEqual({ icon: "basket", category: null });
+    expect(foodInfo("Pepper", "Pantry Staples").icon).toBe("grain");
+    expect(foodInfo("Licorice").icon).toBe("basket");
   });
 });
 

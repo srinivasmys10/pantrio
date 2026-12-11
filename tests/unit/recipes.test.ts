@@ -72,6 +72,16 @@ describe("what's in your kitchen (kitchenIndex)", () => {
     expect([...k.inStockIds]).toEqual([milk.id]);
     expect(k.byId.get(out.id)).toBe(out);
   });
+  it("is worked out once per list (and day), however many components ask", () => {
+    const items = [makeItem({ name: "Milk" })];
+    expect(kitchenIndex(items)).toBe(kitchenIndex(items));
+    expect(kitchenIndex([...items])).not.toBe(kitchenIndex(items));
+  });
+  it("an index built by hand still matches ingredients by name", () => {
+    const milk = makeItem({ name: "Full Cream Milk" });
+    const k = { byId: new Map([[milk.id, milk]]), inStock: [milk], inStockIds: new Set([milk.id]) };
+    expect(ingredientState(makeIngredient({ name: "milk" }), k)).toEqual({ status: "have", item: milk });
+  });
   it("food that's probably finished doesn't count as at home", () => {
     const old = makeItem({ name: "Spinach", category: "Produce", purchase_date: "2026-11-01", usage_days: 5 });
     expect(kitchenIndex([old]).inStock).toEqual([]);

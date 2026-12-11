@@ -138,11 +138,40 @@ describe("formatting", () => {
 });
 
 describe("emojiFor", () => {
-  it.each([["Free Range Eggs", "🥚"], ["Full Cream Milk", "🥛"], ["Cherry Tomatoes", "🍅"], ["Green Tea", "🍵"], ["Ice Cream", "🍨"]])("%s -> %s", (n, e) => expect(emojiFor(n)).toBe(e));
+  it("gives the same answer when asked again (it's remembered)", () => {
+    expect(emojiFor("Free Range Eggs")).toBe(emojiFor("Free Range Eggs"));
+    expect(emojiFor("Mystery item", "Frozen")).toBe("🧊");
+    expect(emojiFor("Mystery item")).toBe("🛒"); // a different category is a different answer
+  });
+  it.each([["Free Range Eggs", "🥚"], ["Full Cream Milk", "🥛"], ["Cherry Tomatoes", "🍅"], ["Green Tea", "🍵"], ["Ice Cream", "🍨"]])("%s -> %s", (n, want) => expect(emojiFor(n)).toBe(want));
   it("falls back to the category, then to a basket", () => {
     expect(emojiFor("Mystery item", "Frozen")).toBe("🧊");
     expect(emojiFor("Mystery item", "Nope")).toBe("🛒");
     expect(emojiFor("Mystery item")).toBe("🛒");
   });
-  it("matches 'tea' only as a whole word (not inside steak)", () => expect(emojiFor("Steak")).toBe("🥩"));
+
+  describe("a keyword only counts at the start of a word", () => {
+    it.each([
+      ["Pineapple", "🍍"], ["Pineapple Juice", "🍍"], ["Apple", "🍎"], ["Green Apples", "🍎"], ["Apple Juice", "🍎"], ["Pear", "🍐"],
+      ["Toilet Paper", "🧻"], ["Paper Towels", "🧻"], ["Tissues", "🧻"], ["Oil", "🫒"], ["Olive Oil", "🫒"],
+      ["Eggplant", "🍆"], ["Eggs", "🥚"], ["Rice", "🍚"], ["Oats", "🥣"], ["Corn", "🌽"], ["Popcorn", "🍿"], ["Watermelon", "🍉"],
+      ["Blueberries", "🍓"], ["Strawberry", "🍓"], ["Raspberries", "🍓"], ["Goat Cheese", "🧀"], ["Bunch of Bananas", "🍌"], ["Lemon", "🍋"], ["Limes", "🍋"],
+      ["Steak", "🥩"], ["Tea", "🍵"], ["Potato Chips", "🥔"], ["Dishwashing Liquid", "🧴"], ["Hand Wash", "🧴"], ["Salted Butter", "🧈"], ["Peanut Butter", "🥜"],
+    ])("%s -> %s", (name, want) => expect(emojiFor(name)).toBe(want));
+
+    it.each([
+      ["Pineapple", "🍎"], ["Toilet Paper", "🫒"], ["Licorice", "🍚"], ["Goat Cheese", "🥣"], ["Eggplant", "🥚"], ["Chipotle Sauce", "🥔"], ["Steak", "🍵"], ["Popcorn", "🌽"],
+    ])("%s is not %s", (name, wrong) => expect(emojiFor(name)).not.toBe(wrong));
+  });
+
+  describe("when it isn't sure it uses the default", () => {
+    it.each(["Pepper", "Black Pepper", "Ground Pepper", "Mystery Item", "Lemonade", "Licorice", "Chipotle Sauce"])("%s", (name) => expect(emojiFor(name)).toBe("🛒"));
+    it("or the category's emoji when there is one", () => {
+      expect(emojiFor("Pepper", "Pantry Staples")).toBe("🥫");
+      expect(emojiFor("Pepper", "Produce")).toBe("🥦");
+    });
+    it("a pepper is only a bell pepper when it says so", () => {
+      for (const name of ["Bell Pepper", "Red Peppers", "Green Pepper", "Capsicum", "Red Capsicum"]) expect(emojiFor(name), name).toBe("🫑");
+    });
+  });
 });

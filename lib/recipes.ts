@@ -6,9 +6,10 @@ import { useAuth } from "./auth";
 import { RECIPE_TTL_DAYS } from "./recipes-core";
 import { enqueue, readOps, requestSync, uuid, type Op } from "./offline";
 import { isInStock, stockOf } from "./stock";
+import { readSaved, saveLater } from "./saved";
 import { supabase } from "./supabase";
 import type { DictatedDraft, Item, Recipe, RecipeIngredient, RecipePrefs, RecipeSource } from "./types";
-import { addDays, containsWords, nameKey, todayISO } from "./utils";
+import { addDays, nameKey, todayISO, tokens } from "./utils";
 
 export const RECIPES_KEY = ["recipes"];
 const cacheKey = (uid: string) => `pantrio:recipes:${uid}`;
@@ -23,21 +24,12 @@ const visible = (list: Recipe[]) => {
   return list.filter((r) => r.saved || isOwn(r) || r.created_at.slice(0, 10) >= cutoff);
 };
 
+/** Saved when the browser is idle: every recipe action rewrites the list, so several in a row become one save. */
 function writeCache(uid: string | undefined, list: Recipe[] | undefined) {
-  if (!uid || !list) return;
-  try {
-    localStorage.setItem(cacheKey(uid), JSON.stringify(list.slice(0, 120)));
-  } catch {}
+  if (uid && list) saveLater(cacheKey(uid), list.slice(0, 120));
 }
 
-function readCache(uid: string): Recipe[] | undefined {
-  try {
-    const raw = localStorage.getItem(cacheKey(uid));
-    return raw ? (JSON.parse(raw) as Recipe[]) : undefined;
-  } catch {
-    return undefined;
-  }
-}
+const readCache = (uid: string) => readSaved<Recipe[]>(cacheKey(uid));
 
 /** Replays "I cooked this" changes that haven't synced yet. */
 export function applyRecipeOps(list: Recipe[], ops: Op[]): Recipe[] {
@@ -269,12 +261,36 @@ export function useRecipeActions() {
 
 /* ---------------------------------------------------------------- ingredient status (live) */
 
-export type KitchenIndex = { byId: Map<string, Item>; inStock: Item[]; inStockIds: Set<string> };
+/** An in-stock item with its name already normalised, so matching ingredients is a cheap compare. */
+type KeyedItem = { item: Item; key: string; words: Set<string> };
+
+export type KitchenIndex = {
+  byId: Map<string, Item>;
+  inStock: Item[];
+  inStockIds: Set<string>;
+  /** Filled in by kitchenIndex(); worked out on first use for an index built by hand. */
+  keyed?: KeyedItem[];
+};
+
+const keyItems = (items: Item[]): KeyedItem[] => items.map((item) => ({ item, key: nameKey(item.name), words: new Set(tokens(item.name)) }));
+
+// Several components build the index for the same item list on one screen (Today builds it 5 times):
+// one per list (and day) is enough. Lists are never changed in place, and unused ones are let go.
+const kitchenCache = new WeakMap<Item[], { today: string; index: KitchenIndex }>();
 
 export function kitchenIndex(items: Item[]): KitchenIndex {
   const today = todayISO();
+  const hit = kitchenCache.get(items);
+  if (hit && hit.today === today) return hit.index;
   const inStock = items.filter((i) => isInStock(stockOf(i, today)));
-  return { byId: new Map(items.map((i) => [i.id, i])), inStock, inStockIds: new Set(inStock.map((i) => i.id)) };
+  const index: KitchenIndex = {
+    byId: new Map(items.map((i) => [i.id, i])),
+    inStock,
+    inStockIds: new Set(inStock.map((i) => i.id)),
+    keyed: keyItems(inStock),
+  };
+  kitchenCache.set(items, { today, index });
+  return index;
 }
 
 /**
@@ -287,11 +303,15 @@ export type IngredientStatus = "have" | "used" | "need" | "basic";
 export type IngredientState = { status: IngredientStatus; item?: Item };
 
 export function ingredientState(ing: RecipeIngredient, k: KitchenIndex): IngredientState {
-  const byName = () =>
-    k.inStock.find((i) => {
-      const key = nameKey(i.name);
-      return key === nameKey(ing.name) || (!!ing.item_name && key === nameKey(ing.item_name)) || containsWords(i.name, ing.name);
-    });
+  // Same rules (and the same first match) as before, but each kitchen name is normalised once per
+  // kitchen instead of once per ingredient, and the ingredient's name once per call.
+  const byName = () => {
+    const keyed = (k.keyed ??= keyItems(k.inStock));
+    const key = nameKey(ing.name);
+    const alt = ing.item_name ? nameKey(ing.item_name) : null;
+    const want = tokens(ing.name); // containsWords(item name, ingredient name)
+    return keyed.find((x) => x.key === key || (alt !== null && x.key === alt) || (want.length > 0 && want.every((w) => x.words.has(w))))?.item;
+  };
 
   if (ing.item_id) {
     const item = k.byId.get(ing.item_id);

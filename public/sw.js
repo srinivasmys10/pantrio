@@ -10,9 +10,14 @@
  * When a cached page is shown because the network was slow, the page is told if a newer
  * version arrived, so it can offer a reload.
  *
+ * Saving pages for offline use is split in two, so a first visit isn't slowed down:
+ *  - install:  only the home page, its files and the icons (enough to open offline)
+ *  - later:    the other main pages, when the open app says the browser is idle (PRECACHE_PAGES
+ *              message, see components/service-worker.tsx), two at a time, skipping saved ones
+ *
  * Bump VERSION when you change this file's caching logic; old caches are deleted.
  */
-const VERSION = "v18";
+const VERSION = "v19";
 const LOCAL = ["localhost", "127.0.0.1", "[::1]"].includes(self.location.hostname);
 const PAGES_CACHE = `pp-pages-${VERSION}`;
 const ASSET_CACHE = `pp-assets-${VERSION}`;
@@ -23,6 +28,34 @@ const PAGES = ["/", "/kitchen", "/store", "/scan", "/shopping", "/recipes", "/sp
 const ASSETS = ["/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 const NETWORK_TIMEOUT_MS = 3000;
 const MAX_STATIC_ENTRIES = 400;
+const PAGE_DOWNLOADS = 2; // pages saved at the same time
+const FILE_DOWNLOADS = 4; // app files saved at the same time
+
+/** Runs `fn` over `list` with at most `limit` running at once; a failure doesn't stop the others. */
+async function eachLimited(list, limit, fn) {
+  let next = 0;
+  const lane = async () => {
+    while (next < list.length) {
+      const item = list[next++];
+      try {
+        await fn(item);
+      } catch {
+        /* offline or a bad response: that one is saved on a later visit instead */
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, list.length) }, lane));
+}
+
+/** Saves a page and every script, stylesheet and font it needs (skipping files already saved). */
+async function savePage(path, pages, statics) {
+  const res = await fetch(path, { cache: "no-cache" });
+  if (!res.ok || res.redirected) return; // e.g. sent to sign in: nothing useful to keep
+  const html = await res.clone().text();
+  await pages.put(path, res);
+  const urls = [...new Set(html.match(/\/_next\/static\/[^"'\s)\\]+/g) || [])];
+  await eachLimited(urls, FILE_DOWNLOADS, async (u) => (await statics.match(u)) || statics.add(u));
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -33,21 +66,13 @@ self.addEventListener("install", (event) => {
         caches.open(ASSET_CACHE),
       ]);
       await assets.addAll(ASSETS).catch(() => {});
-      await Promise.all(
-        PAGES.map(async (path) => {
-          try {
-            const res = await fetch(path, { cache: "no-cache" });
-            if (!res.ok || res.redirected) return;
-            const html = await res.clone().text();
-            await pages.put(path, res);
-            // Pre-cache every script, stylesheet and font the page needs.
-            const urls = [...new Set(html.match(/\/_next\/static\/[^"'\s)\\]+/g) || [])];
-            await Promise.all(urls.map((u) => statics.add(u).catch(() => {})));
-          } catch {
-            /* offline during install: pages get cached on first visit instead */
-          }
-        }),
-      );
+      // Just the home page now; the rest waits until the app is idle (PRECACHE_PAGES below), instead
+      // of 9 pages and all their files competing with the app's own first load.
+      try {
+        await savePage("/", pages, statics);
+      } catch {
+        /* offline during install: pages get cached on first visit instead */
+      }
       await self.skipWaiting();
     })(),
   );
@@ -63,8 +88,22 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// The page sends the files it loaded before this worker took control, so they're available offline too.
 self.addEventListener("message", (event) => {
+  // The app is idle: save the other main pages (and their files) for offline use, a couple at a time.
+  if (event.data?.type === "PRECACHE_PAGES") {
+    event.waitUntil(
+      (async () => {
+        const [pages, statics] = await Promise.all([caches.open(PAGES_CACHE), caches.open(STATIC_CACHE)]);
+        const missing = [];
+        for (const path of PAGES) if (!(await pages.match(path))) missing.push(path);
+        await eachLimited(missing, PAGE_DOWNLOADS, (path) => savePage(path, pages, statics));
+        await trim(statics, MAX_STATIC_ENTRIES);
+      })(),
+    );
+    return;
+  }
+
+  // The page sends the files it loaded before this worker took control, so they're available offline too.
   if (event.data?.type !== "CACHE_URLS" || !Array.isArray(event.data.urls)) return;
   event.waitUntil(
     caches.open(STATIC_CACHE).then((cache) =>

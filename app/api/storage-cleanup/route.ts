@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { userFromToken } from "@/lib/server-auth";
 
 export const runtime = "nodejs"; // node:crypto
 export const maxDuration = 30;
@@ -33,8 +34,7 @@ async function handle(req: Request) {
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const cronSecret = process.env.CRON_SECRET;
   if (!(cronSecret && sameSecret(token, cronSecret))) {
-    const { data } = await admin.auth.getUser(token);
-    if (!data?.user) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
+    if (!(await userFromToken(token, admin))) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
   }
 
   let removed = 0;

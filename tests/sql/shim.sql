@@ -41,6 +41,27 @@ alter table storage.objects enable row level security;
 
 create publication supabase_realtime;
 
+-- Realtime broadcast: realtime.send() stores the message; realtime.topic() is the channel being joined
+-- (tests set it with set_config('realtime.topic', ...)). Supabase checks select policies on messages.
+create schema if not exists realtime;
+create table realtime.messages (
+  id bigserial primary key,
+  topic text not null,
+  extension text not null,
+  event text,
+  payload jsonb,
+  private boolean,
+  inserted_at timestamptz not null default now()
+);
+alter table realtime.messages enable row level security;
+create function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void
+  language sql as $$ insert into realtime.messages (topic, extension, event, payload, private) values ($3, 'broadcast', $2, $1, $4) $$;
+create function realtime.topic() returns text language sql stable as
+  $$ select nullif(current_setting('realtime.topic', true), '') $$;
+grant usage on schema realtime to anon, authenticated, service_role;
+grant select on realtime.messages to anon, authenticated;
+grant execute on function realtime.topic() to anon, authenticated, service_role;
+
 -- Supabase's default grants: every role can use the objects the migration owner creates in public;
 -- row level security and the explicit revoke/grant lines in schema.sql do the actual restricting.
 grant usage on schema public, auth, storage to anon, authenticated, service_role;
