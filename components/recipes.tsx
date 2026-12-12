@@ -12,6 +12,7 @@ import { ago, daysBetween, localDate, trackingOf } from "@/lib/stock";
 import { LOCATION_LABEL, type Item, type Recipe } from "@/lib/types";
 import { cn, titleCase, todayISO } from "@/lib/utils";
 import { CookPanel } from "./cook-panel";
+import { EngineerCardSection } from "./engineer-card";
 import { EditRecipeSheet } from "./recipe-form";
 import { FADE, SHEET_IN, SHEET_OUT, useSheetBehaviour } from "./sheet";
 import { Badge, Button } from "./ui";
@@ -353,6 +354,9 @@ export function RecipeSheet({
             </p>
           )}
         </section>
+
+        {/* Engineer's card: the whole recipe as one "Cooking for Engineers" table */}
+        <EngineerCardSection recipe={recipe} kitchen={kitchen} />
 
         {/* Method */}
         <section className="mt-7">

@@ -18,6 +18,7 @@ to run again.
 | `07_rotate_invite_on_remove.sql` | Removing a member also changes the invite code, so they can't rejoin with the old one | 01 |
 | `08_performance.sql` | Missing indexes (receipts with many lines and deleting items were reading whole tables) and a nightly clean-up of `applied_ops` | – |
 | `09_realtime_deletes.sql` | Live updates for deletes go only to the household they happened in. Run it before deploying the matching app version | 01 |
+| `10_engineer_cards.sql` | Engineer's cards on recipes ("Cooking for Engineers" tables) and their daily AI counter | 03 |
 
 Already ran some of the earlier versions (`household-fixes.sql`, `receipt-photos-fix.sql`, `ai-limits.sql`,
 `meal-plan.sql`, `recipe-dictation.sql`, `recipe-photos.sql`)? Run all of them here anyway, in order: they're

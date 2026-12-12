@@ -9,6 +9,8 @@ You can scan a receipt, add items by hand, and check "Do I have eggs?" in a seco
 
 ## Upgrading from an earlier download (do this first)
 
+> **New (13 Dec 2026): engineer's cards.** Run **`supabase/migrations/10_engineer_cards.sql`** (or `supabase/schema.sql` again). Without it the card still shows, but isn't kept.
+
 > **New (7 Dec 2026): household fixes, receipt photo clean-up, daily AI limits, this week's menu, dictated and photographed recipes, and security fixes.**
 > Run **`supabase/schema.sql`** again (safe to re-run), or the files in **`supabase/migrations/`** in order (see the README there).
 > Add `SUPABASE_SERVICE_ROLE_KEY` to `.env.local` and your hosting settings (see `.env.example`).
@@ -34,7 +36,7 @@ You can scan a receipt, add items by hand, and check "Do I have eggs?" in a seco
 6. To test offline mode: `npm run build && npm start` (the service worker only runs in production builds).
 7. To test household sharing: open a second browser (or a private window), create a second account, and join with the invite code from **Household**.
 
-**Daily AI limits.** Each person gets 30 receipt scans, 15 recipe requests, 20 recipes added by voice or photo and 100 smart commands a day (reset at midnight Sydney time); a call only counts if the AI actually ran. Change them with the `AI_DAILY_*` settings in `.env.example`, and set `AI_DAILY_LIMIT_ALL_USERS` to cap everyone together. Receipts scanned over the limit are kept and scanned automatically after the reset.
+**Daily AI limits.** Each person gets 30 receipt scans, 15 recipe requests, 20 recipes added by voice or photo, 30 engineer's cards and 100 smart commands a day (reset at midnight Sydney time); a call only counts if the AI actually ran. Change them with the `AI_DAILY_*` settings in `.env.example`, and set `AI_DAILY_LIMIT_ALL_USERS` to cap everyone together. Receipts scanned over the limit are kept and scanned automatically after the reset.
 
 ## Measuring speed (`npm run bench`)
 
@@ -72,6 +74,7 @@ Requires Node.js 18.18 or newer (20+ recommended).
 | **Receipt scan:** camera or upload → compress on device → AI → **review screen** → add | `app/scan/page.tsx`, `app/api/scan/route.ts` |
 | Auto top-up: items you already have are merged, not duplicated | `useAddItems` in `lib/inventory.ts` |
 | Learns your store's abbreviations ("BNLS CHKN" → your name for it) | `item_aliases` table |
+| **Rename any line on the review screen** (tap the name, ✎): suggestions from your kitchen, a rename to something you have tops it up, **Back to** undoes it, and you choose whether to remember it. Text printed on several lines of one receipt (a generic "FRUIT & VEG") isn't remembered unless you tick it | `app/scan/page.tsx`, `lib/scan.ts` |
 | Use-by dates only when you enter them (never guessed from receipts) | `components/item-dialog.tsx` |
 | Receipt dates read safely: 05/12 is 5 Dec in Australia, and implausible dates are rejected | `lib/receipt-date.ts` |
 | **Settings:** your household (members, invites, joining and leaving), Light, Dark or Auto mode and five colour themes (Spruce, Ocean, Sage, Plum, Graphite) that work in both modes, the week start and how to pick weeks on the menu (arrows or a calendar), all saved per device with no flash on load; account and sign out. Add new settings with `SettingsSection` / `SettingRow` | `app/settings/page.tsx`, `components/settings.tsx`, `components/household-settings.tsx`, `components/week-calendar.tsx`, `lib/theme.ts`, `app/palettes.css`, `lib/palettes.ts` |
@@ -84,6 +87,7 @@ Requires Node.js 18.18 or newer (20+ recommended).
 | **Purchase history** per item: last paid, lowest (and where), average, % change, price trend | `components/price-history.tsx`, `lib/purchases.ts` |
 | **No deleting needed:** fresh items are replaced when you rebuy, staples track Full / Half / Low, usage is learned from your history, and "probably finished" items go on the list | `lib/stock.ts`, `components/auto-shopping-list.tsx` |
 | **Recipe ideas:** AI recipes built around fresh food you bought recently and staples you still have; shows what's at home vs. to buy; adds missing ingredients to the list; saved forever or auto-deleted after 8 weeks | `app/recipes/page.tsx`, `app/api/recipes/route.ts`, `lib/recipes*.ts` |
+| **Engineer's card:** any recipe as one [Cooking for Engineers](https://www.cookingforengineers.com/)-style table. Ingredients run down the left and each box to their right is what you do to the rows it spans (whisk, stir-fry 2 min, bake 190°C 12 min), so you can follow the whole recipe at a glance. Things you still need to buy are highlighted. Made by the AI when you tap **Make engineer's card**, saved with the recipe for the household (also offline), and flagged with **Update card** if the recipe is edited later | `components/engineer-card.tsx`, `lib/engineer-card.ts`, `app/api/recipes/card/route.ts` |
 | **I cooked this:** confirm what's left of each ingredient (estimated from the recipe amounts), update the kitchen in one tap, with Undo | `components/cook-panel.tsx`, `lib/cooking.ts` |
 | **Quick check:** swipe through the few items Pantrio isn't sure about | `app/check-in/page.tsx` |
 | **Recipes from a photo:** photograph a cookbook page, handwritten card or magazine cutting (or pick a screenshot) and the AI copies it into a recipe. Up to 4 pages per recipe; you check it before it's saved. Photos aren't stored | `components/photo-recipe.tsx`, `app/api/recipes/photo/route.ts`, `lib/recipe-parse.ts` |
@@ -271,6 +275,17 @@ The **Recipes** tab (a chef's hat; on phones it's in the bottom bar, and scannin
     - The recipe gets **Cooked N×**, and is saved if you leave "Save this recipe" ticked.
   - **Undo** puts everything back. It works offline (synced later) and uses the same idempotent sync as the rest of the app.
 - An Inventory banner, *What can I cook?*, appears when you've bought fresh food. ✕ hides it until the next fresh food arrives.
+- **Engineer's card** (on every recipe, between the ingredients and the method):
+  - Tap **Make engineer's card** and the AI rewrites the recipe as a [Cooking for Engineers](https://www.cookingforengineers.com/) table: ingredients down the left, then a box for each action spanning exactly the ingredients (or earlier results) it combines. Read it left to right; the last column is the finished dish.
+  - Things to do first ("preheat oven to 190°C") are a row across the top, and short tips go underneath. Ingredients you still need are tinted like *To buy*.
+  - The server checks the AI's answer before saving it: every ingredient used once, every box only uses earlier boxes, and at least half the ingredients must be placed. Anything left out is listed under the card.
+  - It's stored on the recipe (`recipes.engineer_card`), so the household sees it live and it works offline. Editing the ingredients or steps marks it out of date, with **Update card**.
+  - **Copy as text** puts it on the clipboard as numbered lines ("5. stir-fry 2 min: step 3 + step 4"), which survive being pasted into a message. **Print** prints just the card on a white page (even in dark mode), ready to stick on the fridge.
+  - Uses its own daily allowance (30 a day, `AI_DAILY_CARDS`).
+  - **Tuning the instructions** (`lib/engineer-card-ai.ts`): run `npm run eval:cards`. It sends recipes to the AI exactly as the app does (not counted in anyone's allowance), scores each card (ingredients placed, one finished dish, width, long labels) and draws them all in `bench/out/engineer-cards-v<version>.md`. It uses the six tricky recipes in `bench/card-recipes.ts`, or your own:
+    1. In Supabase → SQL Editor run `select json_agg(json_build_object('title', title, 'servings', servings, 'ingredients', ingredients, 'steps', steps)) from recipes where jsonb_array_length(steps) > 0;`
+    2. Copy the result into `bench/out/my-recipes.json`, then run `CARD_RECIPES=bench/out/my-recipes.json npm run eval:cards` (`CARD_ONLY=curry` for one recipe).
+    3. Change the prompt, bump `CARD_PROMPT_VERSION`, run again and compare the two reports.
 
 ## Shopping list
 
@@ -386,6 +401,7 @@ app/
   check-in/page.tsx   Quick check: swipe cards
   recipes/page.tsx    Recipe ideas & saved recipes
   api/recipes/route.ts  Server-only: builds the prompt from your kitchen, calls Gemini, validates, stores
+  api/recipes/card/route.ts  Server-only: turns one recipe into an engineer's card and saves it on the recipe
   api/scan/route.ts   Server-only: verifies the user, calls Gemini, validates the output
   layout.tsx, manifest.ts, globals.css, icon.png, apple-icon.png
 components/           Price history, app shell (sidebar / bottom tabs), item card, item sheet, login, UI primitives
@@ -401,6 +417,8 @@ lib/
   stock.ts            Fresh / staple / packs, levels, "probably finished" predictions, quick-check rules
   recipes-core.ts     Picks the ingredients ideas are based on (shared by server and app)
   recipes.ts          Recipes data, save/delete, cooked count, live "at home / to buy" matching
+  engineer-card.ts    Engineer's cards: checks the AI's answer and lays the recipe out as a table (shared by server and app)
+  engineer-card-ai.ts Server-only: the engineer's card prompt and schema (used by the route and `npm run eval:cards`)
   cooking.ts          "I cooked this": reads recipe amounts (g, ml, cups, cans…) and estimates what's left
   rename-migration.ts One-time move of on-device data saved under the old name (PantryPal)
   spending.ts         Periods, purchase totals and the 24-month purchase query

@@ -2,10 +2,22 @@
 
 import { aliasKey, loadAliases, type Alias } from "./inventory";
 import { accessToken } from "./token";
-import { todayISO } from "./utils";
-import type { ScanResult, ScannedItem, StorageLocation } from "./types";
+import { nameKey, todayISO } from "./utils";
+import type { Item, ScanResult, ScannedItem, StorageLocation } from "./types";
 
-export type ReviewRow = ScannedItem & { key: string; include: boolean };
+export type ReviewRow = ScannedItem & {
+  key: string;
+  include: boolean;
+  /** The name Pantrio suggested (a correction you saved before, else the AI's), so an edit can be undone. */
+  suggested?: string;
+  /**
+   * Remember this name for this receipt text next time (item_aliases, shared with the household).
+   * Off by default when the same text is on several lines of the receipt: a store that prints a generic
+   * name ("FRUIT & VEG") for different things would otherwise teach Pantrio one wrong name for all of them.
+   * Missing (receipts saved by an older version) = on.
+   */
+  remember?: boolean;
+};
 export type ReceiptMeta = Omit<ScanResult, "items">;
 
 /**
@@ -87,11 +99,16 @@ export async function toReviewRows(result: ScanResult): Promise<ReviewRow[]> {
   } catch {
     /* offline: use the AI's names */
   }
+  const lines = new Map<string, number>();
+  for (const it of result.items) lines.set(aliasKey(it.raw_text), (lines.get(aliasKey(it.raw_text)) ?? 0) + 1);
   return result.items.map((it, idx) => {
     const a = aliases.get(aliasKey(it.raw_text));
+    const name = a?.name ?? it.name;
     return {
       ...it,
-      name: a?.name ?? it.name,
+      name,
+      suggested: name,
+      remember: (lines.get(aliasKey(it.raw_text)) ?? 0) < 2,
       category: a?.category ?? it.category,
       location: (a?.location as StorageLocation | null) ?? it.location,
       key: `${idx}-${it.raw_text}`,
@@ -101,3 +118,36 @@ export async function toReviewRows(result: ScanResult): Promise<ReviewRow[]> {
 }
 
 export const splitResult = ({ items: _items, ...meta }: ScanResult): ReceiptMeta => meta;
+
+/* ---------------------------------------------------------------- editing names */
+
+/** The same receipt text is on more than one line of this receipt (a generic name like "FRUIT & VEG"). */
+export function isGeneric(row: Pick<ReviewRow, "raw_text">, rows: Pick<ReviewRow, "raw_text">[]) {
+  const key = aliasKey(row.raw_text);
+  return !!key && rows.filter((r) => aliasKey(r.raw_text) === key).length > 1;
+}
+
+/** You changed the name Pantrio suggested. */
+export const isRenamed = (row: Pick<ReviewRow, "name" | "suggested">) =>
+  row.suggested !== undefined && row.name.trim().replace(/\s+/g, " ") !== row.suggested.trim().replace(/\s+/g, " ");
+
+/**
+ * After you rename a line: if the new name is something already in your kitchen, take its category and place,
+ * so the purchase tops up that item instead of adding a near-duplicate in another spot. Returns the changes, or null.
+ */
+export function matchKitchen(row: Pick<ReviewRow, "name" | "category" | "location">, items: Pick<Item, "name" | "category" | "location">[]) {
+  const key = nameKey(row.name);
+  if (!key) return null;
+  const same = items.filter((i) => nameKey(i.name) === key);
+  if (!same.length) return null;
+  const match = same.find((i) => i.location === row.location) ?? same[0];
+  const patch: Partial<Pick<ReviewRow, "name" | "category" | "location">> = {};
+  if (match.name !== row.name) patch.name = match.name; // "milk" -> "Milk", as it's written in your kitchen
+  if (match.category && match.category !== row.category) patch.category = match.category;
+  if (match.location !== row.location) patch.location = match.location;
+  return Object.keys(patch).length ? patch : null;
+}
+
+/** Names to remember for next time: the lines you're adding, except the ones you said not to remember. */
+export const aliasesToSave = <R extends Pick<ReviewRow, "include" | "name" | "remember">>(rows: R[]) =>
+  rows.filter((r) => r.include && r.name.trim() && r.remember !== false);

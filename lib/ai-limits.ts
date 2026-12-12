@@ -3,21 +3,23 @@ import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { retry } from "./retry";
 
-export type AiKind = "scan" | "recipes" | "command" | "dictate";
+export type AiKind = "scan" | "recipes" | "command" | "dictate" | "card";
 
 /** Per person, per day. Override with the env vars below; 0 turns a feature off. */
-const DEFAULTS: Record<AiKind, number> = { scan: 30, recipes: 15, command: 100, dictate: 20 };
+const DEFAULTS: Record<AiKind, number> = { scan: 30, recipes: 15, command: 100, dictate: 20, card: 30 };
 const ENV: Record<AiKind, string> = {
   scan: "AI_DAILY_SCANS",
   recipes: "AI_DAILY_RECIPES",
   command: "AI_DAILY_COMMANDS",
   dictate: "AI_DAILY_DICTATIONS",
+  card: "AI_DAILY_CARDS",
 };
 const LABEL: Record<AiKind, string> = {
   scan: "receipt scans",
   recipes: "recipe requests",
   command: "smart commands",
   dictate: "recipes added by voice or photo", // dictation and photos share one allowance
+  card: "engineer's cards",
 };
 
 function readInt(name: string): number | null {

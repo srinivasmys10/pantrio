@@ -10,6 +10,7 @@ import {
   Lightbulb,
   LoaderCircle,
   Minus,
+  Pencil,
   PencilLine,
   Plus,
   Receipt,
@@ -23,13 +24,13 @@ import { ReceiptQueueList } from "@/components/receipt-queue-list";
 import { Badge, Button, MoneyInput } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { compressImage } from "@/lib/image";
-import { saveAliases, useInventory, useItems } from "@/lib/inventory";
+import { aliasKey, saveAliases, useInventory, useItems } from "@/lib/inventory";
 import { useOnline } from "@/lib/offline";
 import { RECEIPT_EVENT, takePendingReceipt } from "@/lib/capture-handoff";
 import { useShoppingActions } from "@/lib/shopping";
 import { trackingOf } from "@/lib/stock";
 import { enqueueReceipt, loadQueuedReceipt, removeQueuedReceipt } from "@/lib/receipt-queue";
-import { ScanError, scanReceipt, splitResult, toReviewRows, type ReceiptMeta, type ReviewRow } from "@/lib/scan";
+import { ScanError, aliasesToSave, isGeneric, isRenamed, matchKitchen, scanReceipt, splitResult, toReviewRows, type ReceiptMeta, type ReviewRow } from "@/lib/scan";
 import { supabase } from "@/lib/supabase";
 import { CATEGORIES, LOCATIONS, LOCATION_LABEL, type Item, type StorageLocation } from "@/lib/types";
 import { cn, emojiFor, formatMoney, formatQty, mergeKey, todayISO } from "@/lib/utils";
@@ -77,6 +78,8 @@ function ScanScreen() {
     () => [...new Set(items.map((i) => i.last_store).filter((s): s is string => !!s))].sort(),
     [items],
   );
+  // Suggestions while renaming a line: what's already in your kitchen, so it tops up the same item
+  const kitchenNames = useMemo(() => [...new Set(items.map((i) => i.name))].sort((a, b) => a.localeCompare(b)), [items]);
 
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
 
@@ -179,7 +182,15 @@ function ScanScreen() {
   const patch = (key: string, p: Partial<ReviewRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
 
   async function save() {
-    const chosen = rows.filter((r) => r.include && r.name.trim());
+    const unnamed = rows.filter((r) => r.include && !r.name.trim());
+    if (unnamed.length) {
+      toast.error(unnamed.length === 1 ? "One ticked item has no name" : `${unnamed.length} ticked items have no name`, {
+        description: "Type a name, or untick it to leave it out.",
+      });
+      document.getElementById(`name-${unnamed[0].key}`)?.focus();
+      return;
+    }
+    const chosen = rows.filter((r) => r.include);
     if (!chosen.length || !user) return void toast.error("Select at least one item");
     setSaving(true);
     try {
@@ -216,7 +227,8 @@ function ScanScreen() {
       );
       if (receiptId && blobRef.current) uploadReceiptPhoto(receiptId, blobRef.current);
       if (queuedId) void removeQueuedReceipt(queuedId);
-      void saveAliases(chosen).catch(() => {});
+      // Remembered for next time, except lines you said not to (e.g. a generic name the store uses for several things)
+      void saveAliases(aliasesToSave(chosen)).catch(() => {});
       const ticked = shopping.removeBought(chosen.map((r) => r.name.trim()));
       toast.success(`Added ${result.inserted} new item${result.inserted === 1 ? "" : "s"}${result.merged ? `, topped up ${result.merged}` : ""}`, {
         description: ticked ? `Ticked ${ticked} off your shopping list` : undefined,
@@ -373,9 +385,17 @@ function ScanScreen() {
               </div>
             </div>
 
+            <datalist id="pp-kitchen-names">
+              {kitchenNames.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
             <ul className="mt-5 space-y-2">
               {rows.map((r) => {
                 const have = existing.get(mergeKey(r.name, r.location));
+                const renamed = isRenamed(r);
+                const generic = isGeneric(r, rows);
+                const sameLines = generic ? rows.filter((x) => aliasKey(x.raw_text) === aliasKey(r.raw_text)).length : 0;
                 return (
                   <li
                     key={r.key}
@@ -393,11 +413,39 @@ function ScanScreen() {
                         className="size-5 shrink-0 accent-emerald-600"
                       />
                       <span className="text-2xl">{emojiFor(r.name, r.category)}</span>
-                      <input
-                        value={r.name}
-                        onChange={(e) => patch(r.key, { name: e.target.value })}
-                        className="min-w-0 flex-1 border-b border-transparent bg-transparent py-1 text-base font-medium outline-none focus:border-emerald-500"
-                      />
+                      <label
+                        className={cn(
+                          "group flex min-w-0 flex-1 cursor-text items-center gap-1.5 rounded-lg border px-2 transition",
+                          "border-transparent hover:border-zinc-200 focus-within:border-emerald-500 focus-within:bg-white",
+                          "dark:hover:border-zinc-700 dark:focus-within:bg-zinc-950",
+                          !r.name.trim() && r.include && "border-rose-300 dark:border-rose-500/40",
+                        )}
+                      >
+                        <input
+                          id={`name-${r.key}`}
+                          aria-label={r.raw_text ? `Name for “${r.raw_text}”` : "Item name"}
+                          list="pp-kitchen-names"
+                          autoComplete="off"
+                          enterKeyHint="done"
+                          placeholder="Name this item"
+                          value={r.name}
+                          onChange={(e) => patch(r.key, { name: e.target.value })}
+                          onBlur={() => {
+                            // Renamed to something already in your kitchen: use its spelling, category and place, so it tops it up
+                            const m = isRenamed(r) ? matchKitchen(r, items) : null;
+                            if (m) patch(r.key, m);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") e.currentTarget.blur();
+                            if (e.key === "Escape" && r.suggested !== undefined) {
+                              e.stopPropagation();
+                              patch(r.key, { name: r.suggested });
+                            }
+                          }}
+                          className="min-w-0 flex-1 bg-transparent py-1 text-base font-medium outline-none placeholder:font-normal placeholder:text-zinc-400"
+                        />
+                        <Pencil className="size-3.5 shrink-0 text-zinc-400 transition group-focus-within:opacity-0" aria-hidden />
+                      </label>
                       <div className="flex shrink-0 items-center rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-800">
                         <button type="button" aria-label="Decrease" className="grid size-7 place-items-center rounded-full" onClick={() => patch(r.key, { quantity: Math.max(0.01, r.quantity - 1) })}>
                           <Minus className="size-3.5" />
@@ -415,6 +463,34 @@ function ScanScreen() {
                       {have && <Badge tone="emerald">{restockText(have)}</Badge>}
                       <MoneyInput size="sm" className="ml-auto" label={`Price paid for ${r.name}`} value={r.price} onChange={(v) => patch(r.key, { price: v })} />
                     </div>
+                    {(renamed || generic) && r.raw_text.trim() && (
+                      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 pl-8 text-xs text-zinc-600 dark:text-zinc-400">
+                        {renamed && r.suggested && (
+                          <button
+                            type="button"
+                            onPointerDown={(e) => e.preventDefault() /* keep the name field from blurring and matching first */}
+                            onClick={() => patch(r.key, { name: r.suggested })}
+                            className="inline-flex items-center gap-1 font-medium hover:text-zinc-900 dark:hover:text-zinc-100"
+                          >
+                            <RotateCcw className="size-3" /> Back to “{r.suggested}”
+                          </button>
+                        )}
+                        <label className="inline-flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={r.remember !== false}
+                            onChange={(e) => patch(r.key, { remember: e.target.checked })}
+                            className="size-3.5 accent-emerald-600"
+                          />
+                          Next time, read “{r.raw_text}” as {r.name.trim() ? `“${r.name.trim()}”` : "this"}
+                        </label>
+                        {generic && (
+                          <span className="text-amber-800 dark:text-amber-300">
+                            On {sameLines} lines of this receipt, so it&apos;s probably a generic name
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </li>
                 );
               })}

@@ -14,7 +14,7 @@ beforeEach(() => {
   createClient.mockClear();
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://x.supabase.co";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
-  for (const k of ["AI_DAILY_SCANS", "AI_DAILY_RECIPES", "AI_DAILY_COMMANDS", "AI_DAILY_DICTATIONS", "AI_DAILY_LIMIT_ALL_USERS", "AI_LIMIT_TIMEZONE"]) delete process.env[k];
+  for (const k of ["AI_DAILY_SCANS", "AI_DAILY_RECIPES", "AI_DAILY_COMMANDS", "AI_DAILY_DICTATIONS", "AI_DAILY_CARDS", "AI_DAILY_LIMIT_ALL_USERS", "AI_LIMIT_TIMEZONE"]) delete process.env[k];
   rpc.mockResolvedValue({ data: { ok: true, used: 1, limit: 30, resets_at: new Date(Date.now() + 3_600_000).toISOString() }, error: null });
 });
 afterEach(() => void (process.env = { ...ENV }));
@@ -27,12 +27,12 @@ describe("takeAiQuota: what it asks the database", () => {
     await takeAiQuota("u1", "scan");
     expect(rpc).toHaveBeenCalledWith("ai_quota_take", expect.objectContaining({ p_user: "u1", p_kind: "scan" }));
   });
-  it.each([["scan", 30], ["recipes", 15], ["command", 100], ["dictate", 20]] as const)("the default daily allowance for %s is %i", async (kind, limit) => {
+  it.each([["scan", 30], ["recipes", 15], ["command", 100], ["dictate", 20], ["card", 30]] as const)("the default daily allowance for %s is %i", async (kind, limit) => {
     const { takeAiQuota } = await load();
     await takeAiQuota("u1", kind);
     expect(args().p_limit).toBe(limit);
   });
-  it.each([["scan", "AI_DAILY_SCANS"], ["recipes", "AI_DAILY_RECIPES"], ["command", "AI_DAILY_COMMANDS"], ["dictate", "AI_DAILY_DICTATIONS"]] as const)("%s can be changed with %s", async (kind, env) => {
+  it.each([["scan", "AI_DAILY_SCANS"], ["recipes", "AI_DAILY_RECIPES"], ["command", "AI_DAILY_COMMANDS"], ["dictate", "AI_DAILY_DICTATIONS"], ["card", "AI_DAILY_CARDS"]] as const)("%s can be changed with %s", async (kind, env) => {
     process.env[env] = "7";
     const { takeAiQuota } = await load();
     await takeAiQuota("u1", kind);
@@ -145,7 +145,7 @@ describe("takeAiQuota: the answer", () => {
     expect(Number(q.response.headers.get("Retry-After"))).toBeLessThanOrEqual(5 * 3600);
     expect(body.resets_at).toBeTruthy();
   });
-  it.each([["scan", "receipt scans"], ["recipes", "recipe requests"], ["command", "smart commands"], ["dictate", "recipes added by voice or photo"]] as const)("names %s as '%s'", async (kind, label) => {
+  it.each([["scan", "receipt scans"], ["recipes", "recipe requests"], ["command", "smart commands"], ["dictate", "recipes added by voice or photo"], ["card", "engineer's cards"]] as const)("names %s as '%s'", async (kind, label) => {
     refuse({ reason: "user", limit: 9 });
     const { takeAiQuota } = await load();
     const q = await takeAiQuota("u1", kind);

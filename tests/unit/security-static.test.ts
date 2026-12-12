@@ -14,7 +14,7 @@ function walk(dir: string, out: string[] = []): string[] {
   return out;
 }
 const files = walk(ROOT).map((p) => ({ path: relative(ROOT, p), text: readFileSync(p, "utf8") }));
-const SERVER_ONLY = ["lib/ai-call.ts", "lib/ai-limits.ts", "lib/server-auth.ts", "lib/gemini.ts", "lib/request-guard.ts", "lib/recipe-parse.ts"];
+const SERVER_ONLY = ["lib/ai-call.ts", "lib/ai-limits.ts", "lib/server-auth.ts", "lib/gemini.ts", "lib/request-guard.ts", "lib/recipe-parse.ts", "lib/engineer-card-ai.ts"];
 const isRoute = (p: string) => /^app\/api\/.+\/route\.ts$/.test(p);
 
 describe("secrets stay on the server", () => {
@@ -28,12 +28,12 @@ describe("secrets stay on the server", () => {
     expect(bad).toEqual([]);
   });
   it("server-only libraries are only imported by API routes or other server-only libraries", () => {
-    const re = /from ["'](?:@\/lib|\.)\/(ai-call|ai-limits|server-auth|gemini|request-guard|recipe-parse)["']|from ["']@\/lib\/(ai-call|ai-limits|server-auth|gemini|request-guard|recipe-parse)["']/;
+    const re = /from ["'](?:@\/lib|\.)\/(ai-call|ai-limits|server-auth|gemini|request-guard|recipe-parse|engineer-card-ai)["']|from ["']@\/lib\/(ai-call|ai-limits|server-auth|gemini|request-guard|recipe-parse|engineer-card-ai)["']/;
     const bad = files.filter((f) => re.test(f.text) && !isRoute(f.path) && !SERVER_ONLY.includes(f.path)).map((f) => f.path);
     expect(bad).toEqual([]);
   });
   it("no browser-side file ('use client') imports a server-only library", () => {
-    const bad = files.filter((f) => /^["']use client["']/.test(f.text.trim()) && /(ai-limits|server-auth|lib\/gemini|request-guard|recipe-parse)["']/.test(f.text)).map((f) => f.path);
+    const bad = files.filter((f) => /^["']use client["']/.test(f.text.trim()) && /(ai-limits|server-auth|lib\/gemini|request-guard|recipe-parse|engineer-card-ai)["']/.test(f.text)).map((f) => f.path);
     expect(bad).toEqual([]);
   });
 });

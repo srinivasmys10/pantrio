@@ -11,7 +11,8 @@
     "test:watch": "vitest",
     "test:sql": "vitest run tests/sql",
     "test:unit": "vitest run tests/unit",
-    "bench": "vitest run -c vitest.bench.config.mts"
+    "bench": "vitest run -c vitest.bench.config.mts",
+    "eval:cards": "vitest run -c vitest.eval.config.mts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.0",

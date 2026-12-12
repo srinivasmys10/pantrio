@@ -160,6 +160,7 @@ create table if not exists public.recipes (
   cooked_count  int not null default 0,                          -- times someone said "I cooked this"
   last_cooked_at timestamptz,
   source        text not null default 'ai' check (source in ('ai', 'dictated', 'photo')),  -- dictated / photo = your own recipe
+  engineer_card jsonb,                                            -- "Cooking for Engineers" card (lib/engineer-card.ts), made on request
   created_at    timestamptz not null default now()
 );
 
@@ -194,6 +195,12 @@ alter table public.recipes
 alter table public.recipes add column if not exists source text not null default 'ai';
 alter table public.recipes drop constraint if exists recipes_source_check;
 alter table public.recipes add constraint recipes_source_check check (source in ('ai', 'dictated', 'photo'));
+
+-- "Cooking for Engineers" cards: the recipe as one table, made by the AI when someone asks and shared with the household
+alter table public.recipes add column if not exists engineer_card jsonb;
+alter table public.recipes drop constraint if exists recipes_engineer_card_check;
+alter table public.recipes add constraint recipes_engineer_card_check
+  check (engineer_card is null or (jsonb_typeof(engineer_card) = 'object' and octet_length(engineer_card::text) <= 20000));
 
 alter table public.item_aliases drop constraint if exists item_aliases_pkey;
 
@@ -1013,14 +1020,14 @@ end $$;
 create table if not exists public.ai_usage (
   user_id  uuid not null references auth.users on delete cascade,
   day      date not null,
-  kind     text not null check (kind in ('scan', 'recipes', 'command', 'dictate')),
+  kind     text not null check (kind in ('scan', 'recipes', 'command', 'dictate', 'card')),
   calls    int  not null default 0,
   primary key (user_id, day, kind)
 );
 create index if not exists ai_usage_day_idx on public.ai_usage (day);
 -- Databases created before recipe dictation: allow its counter too
 alter table public.ai_usage drop constraint if exists ai_usage_kind_check;
-alter table public.ai_usage add constraint ai_usage_kind_check check (kind in ('scan', 'recipes', 'command', 'dictate'));
+alter table public.ai_usage add constraint ai_usage_kind_check check (kind in ('scan', 'recipes', 'command', 'dictate', 'card'));
 alter table public.ai_usage enable row level security;   -- no policies on purpose
 
 -- Takes one call from today's allowance. Returns {ok, reason, used, limit, resets_at}.

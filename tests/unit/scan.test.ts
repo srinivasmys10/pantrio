@@ -6,7 +6,7 @@ const loadAliases = vi.fn();
 vi.mock("@/lib/supabase", () => ({ supabase: { auth: { getSession: (...a: unknown[]) => getSession(...a) }, from: vi.fn(), rpc: vi.fn(), channel: vi.fn() } }));
 vi.mock("@/lib/inventory", async (orig) => ({ ...(await orig<typeof import("@/lib/inventory")>()), loadAliases: (...a: unknown[]) => loadAliases(...a) }));
 
-import { ScanError, scanReceipt, splitResult, toReviewRows } from "@/lib/scan";
+import { ScanError, aliasesToSave, isGeneric, isRenamed, matchKitchen, scanReceipt, splitResult, toReviewRows } from "@/lib/scan";
 import type { ScanResult } from "@/lib/types";
 
 const fetchMock = vi.fn();
@@ -188,6 +188,58 @@ describe("toReviewRows (a scan you can edit before saving)", () => {
   it("an empty scan gives no rows", async () => {
     loadAliases.mockResolvedValue(new Map());
     expect(await toReviewRows(result({ items: [] }))).toEqual([]);
+  });
+});
+
+describe("renaming lines on the review screen", () => {
+  const line = (raw_text: string, name: string) => ({ raw_text, name, quantity: 1, unit: null, price: 2, category: "Produce", location: "fridge" as const });
+
+  it("remembers what Pantrio suggested, so a rename can be undone", async () => {
+    loadAliases.mockResolvedValue(new Map([["BNLS CHKN", { raw_text: "BNLS CHKN", name: "Chicken Breast", category: null, location: null }]]));
+    const rows = await toReviewRows(result({ items: [line("BNLS CHKN", "Chicken"), line("MLK", "Milk")] }));
+    expect(rows.map((r) => r.suggested)).toEqual(["Chicken Breast", "Milk"]);
+  });
+  it("doesn't remember names for text the store prints on several lines (a generic name)", async () => {
+    loadAliases.mockResolvedValue(new Map());
+    const rows = await toReviewRows(result({ items: [line("FRUIT & VEG", "Fruit"), line("BREAD", "Bread"), line(" fruit &  veg ", "Vegetables")] }));
+    expect(rows.map((r) => r.remember)).toEqual([false, true, false]);
+    expect(isGeneric(rows[0], rows)).toBe(true);
+    expect(isGeneric(rows[1], rows)).toBe(false);
+  });
+  it("isRenamed: only a real change counts, not extra spaces", () => {
+    expect(isRenamed({ name: "Bananas", suggested: "Fruit" })).toBe(true);
+    expect(isRenamed({ name: " Fruit  ", suggested: "Fruit" })).toBe(false);
+    expect(isRenamed({ name: "Anything" })).toBe(false); // saved by an older version: nothing to compare with
+  });
+  it("aliasesToSave: the lines being added, minus the ones you said not to remember", () => {
+    const rows = [
+      { key: "a", include: true, name: "Bananas", remember: true },
+      { key: "b", include: true, name: "Apples", remember: false },
+      { key: "c", include: false, name: "Pears", remember: true },
+      { key: "d", include: true, name: "  ", remember: true },
+      { key: "e", include: true, name: "Milk" }, // older saved receipt: remembered, as before
+    ];
+    expect(aliasesToSave(rows).map((r) => r.key)).toEqual(["a", "e"]);
+  });
+
+  describe("matchKitchen: renamed to something you already have", () => {
+    const kitchen = [
+      { name: "Bananas", category: "Produce", location: "pantry" as const },
+      { name: "Full Cream Milk", category: "Dairy & Eggs", location: "fridge" as const },
+      { name: "Tomatoes", category: "Produce", location: "fridge" as const },
+      { name: "Tomatoes", category: "Pantry Staples", location: "pantry" as const },
+    ];
+    it("takes its spelling, category and place, so the purchase tops it up", () => {
+      expect(matchKitchen({ name: "banana", category: "Other", location: "fridge" }, kitchen)).toEqual({ name: "Bananas", category: "Produce", location: "pantry" });
+    });
+    it("prefers the one in the place you already picked", () => {
+      expect(matchKitchen({ name: "Tomatoes", category: "Other", location: "pantry" }, kitchen)).toEqual({ category: "Pantry Staples" });
+    });
+    it("changes nothing when it already matches, or there's no such item", () => {
+      expect(matchKitchen({ name: "Full Cream Milk", category: "Dairy & Eggs", location: "fridge" }, kitchen)).toBeNull();
+      expect(matchKitchen({ name: "Dragon fruit", category: "Produce", location: "fridge" }, kitchen)).toBeNull();
+      expect(matchKitchen({ name: "  ", category: "Produce", location: "fridge" }, kitchen)).toBeNull();
+    });
   });
 });
 

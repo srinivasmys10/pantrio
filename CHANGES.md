@@ -1,3 +1,44 @@
+# Engineer's card: better instructions (13 Dec 2026)
+
+- **Prompt v2** (`lib/engineer-card-ai.ts`, moved out of the route so it can be tested): a worked example (tomato spaghetti) showing the exact answer format; base-first input order, so each box starts on the row of the thing it's added to; divided ingredients ("2 tbsp, divided") go in where first used, with a note for the rest; everything ends in one action (a curry and its rice are joined); prep shared only by things added together; consecutive actions on the same thing merged into one box; labels at most 5 words.
+- **Checks** (`lib/engineer-card.ts`): a last box that adds nothing ("serve", "enjoy", "plate up") is dropped, saving a column on phones. A garnish added at that point keeps it.
+- **Prompt check** `npm run eval:cards` (`bench/engineer-cards.eval-run.ts`, `bench/card-recipes.ts`, `vitest.eval.config.mts`): runs the real prompt on 6 tricky recipes or your own export, scores them with `cardQuality()` and writes the cards to `bench/out/`. Never part of `npm test`.
+- Cards made with v1 stay as they are; **Remake** makes a v2 one. No database changes.
+- Tests: `tests/unit/engineer-card-ai.test.ts`, more in `tests/unit/engineer-card.test.ts`; `security-static` now treats `lib/engineer-card-ai.ts` as server-only.
+
+# Renaming receipt lines (13 Dec 2026)
+
+The review screen after a scan (`app/scan/page.tsx`) makes each line's name clearly editable: a field with ✎, suggestions from your kitchen, **Back to “…”** / Escape to undo, and a per-line *Next time, read “RAW” as “…”* choice.
+- `lib/scan.ts`: rows now carry `suggested` (the name before you edited) and `remember`. `remember` starts off when the same receipt text is on several lines (a generic name), so one receipt can't teach a wrong name for all of them. Helpers `isRenamed`, `isGeneric`, `matchKitchen`, `aliasesToSave`.
+- Renaming to an item already in your kitchen takes its spelling, category and place, so the purchase tops it up instead of adding a near-duplicate.
+- Adding is blocked, with focus on the field, if a ticked line has no name (before, it was silently dropped).
+- Receipts saved by the previous version still work (missing fields mean "remember", as before). No database changes.
+- Tests: `tests/unit/scan.test.ts`. Checklist: `TESTING.md` section 3b.
+
+# Engineer's card (13 Dec 2026)
+
+Every recipe sheet has a new **Engineer's card** section between Ingredients and Method: the recipe as one
+[Cooking for Engineers](https://www.cookingforengineers.com/)-style table (ingredients down the left, each action a box spanning the rows it combines, finished dish in the last column).
+
+| Part | File |
+|---|---|
+| Card format, checking the AI's answer, table layout (pure, shared by server and app) | `lib/engineer-card.ts` |
+| AI route: reads the recipe as the signed-in person, asks Gemini, checks, saves on the recipe | `app/api/recipes/card/route.ts` |
+| Section + table in the recipe sheet | `components/engineer-card.tsx`, `components/recipes.tsx` |
+| `makeCard()` action | `lib/recipes.ts` |
+| `recipes.engineer_card jsonb` (object, max 20 KB) and the `card` AI counter | `supabase/schema.sql`, `supabase/migrations/10_engineer_cards.sql` |
+| New daily allowance `card` (30/day, `AI_DAILY_CARDS`) | `lib/ai-limits.ts`, `.env.example` |
+| Tests | `tests/unit/engineer-card.test.ts`, `tests/unit/api-recipe-card.test.ts`, `tests/sql/engineer-card.test.ts`, plus the new kind in `ai-limits` / `functions` tests |
+
+**Copy as text / Print** (below the card): `cardAsText()` in `lib/engineer-card.ts` writes it as numbered lines for messages;
+`PrintCard` in `components/engineer-card.tsx` draws a light-only copy at the top level of the page, and `app/globals.css` hides everything else on paper while `html.printing-card` is set.
+
+Notes:
+- The stored card is never trusted: `readCard()` re-checks it before drawing (any household member can write to a recipe). Loops, reused ingredients and unknown references are dropped.
+- Out-of-date detection uses a fingerprint of the ingredients and steps, so editing (by anyone, on any device) shows **Update card** without touching the edit code path.
+- Migrations `03` and `05` now also allow the `card` counter, so re-running them after `10` can't fail on existing rows.
+- On a database without migration 10, the card is still made and shown, with a warning that it isn't kept.
+
 # What changed (3 passes over Pantrio)
 
 Baseline: 1,604 tests, typecheck clean, `npm audit` 2 vulnerabilities. Now: **1,821 tests**, typecheck clean (also under `--noUnusedLocals`), `npm audit` **0**, production build OK, all 10 pages load with the new CSP and zero violations.
