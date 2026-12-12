@@ -202,6 +202,8 @@ export type Recipe = {
   cooked_count: number; // times someone said "I cooked this"
   last_cooked_at: string | null;
   source?: RecipeSource; // where it came from (older databases: missing = "ai")
+  /** "Cooking for Engineers" card, made on request (lib/engineer-card.ts). Untrusted: read it with readCard(). */
+  engineer_card?: unknown;
   created_at: string;
 };
 

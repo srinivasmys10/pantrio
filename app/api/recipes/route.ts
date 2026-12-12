@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { GoogleGenAI, Type, type Schema } from "@google/genai";
-import { createClient } from "@supabase/supabase-js";
-import { providerBusy, takeAiQuota } from "@/lib/ai-limits";
-import { userFromToken } from "@/lib/server-auth";
+import { askAi } from "@/lib/ai-call";
+import { Type, type Schema } from "@/lib/gemini";
+import { oneLine, readJson, safeLocale } from "@/lib/request-guard";
+import { guarded, signedIn } from "@/lib/server-auth";
 import { RECIPE_TAGS, pickIngredients } from "@/lib/recipes-core";
 import { levelLabel } from "@/lib/stock";
 import type { Item, RecipeIngredient } from "@/lib/types";
@@ -58,25 +58,22 @@ const responseSchema: Schema = {
 
 type Body = { quick?: boolean; vegetarian?: boolean; noExtras?: boolean; count?: number; today?: string; locale?: string };
 
-export async function POST(req: Request) {
+export const POST = guarded(async (req: Request) => {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return NextResponse.json({ error: "Server is missing GEMINI_API_KEY" }, { status: 500 });
 
   // Signed-in users only. Every database call below runs as that user, so Row Level Security applies.
-  const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${token}` } },
-  });
-  const user = await userFromToken(token, sb);
-  if (!user) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
+  const auth = await signedIn(req);
+  if (auth.error) return auth.error;
+  const { sb, user } = auth;
 
-  const body = ((await req.json().catch(() => ({}))) ?? {}) as Body;
+  const parsedBody = await readJson(req, 16_000);
+  if (parsedBody.error) return parsedBody.error;
+  const body = parsedBody.body as Body;
   const today = typeof body.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.today) ? body.today : toISODate(new Date());
   const count = Math.min(6, Math.max(1, Math.round(Number(body.count) || DEFAULT_COUNT)));
   const prefs = { quick: !!body.quick, vegetarian: !!body.vegetarian, noExtras: !!body.noExtras };
-  const locale = typeof body.locale === "string" ? body.locale.slice(0, 35) : "en-AU";
+  const locale = safeLocale(body.locale);
 
   const since = new Date(Date.now() - 21 * 86_400_000).toISOString();
   const [itemsRes, recentRes] = await Promise.all([
@@ -105,52 +102,40 @@ export async function POST(req: Request) {
     codes.set(c, item);
     return `[${c}]`;
   };
-  const size = (i: Item) => (i.unit ? ` (${i.unit})` : "");
+  const name = (i: Item) => oneLine(i.name, 120);
+  const size = (i: Item) => (i.unit ? ` (${oneLine(i.unit, 20)})` : "");
   const freshLines = pick.fresh.map(({ item, daysAgo }, i) => {
     const qty = Number(item.quantity);
     const when = daysAgo === 0 ? "today" : daysAgo === 1 ? "yesterday" : `${daysAgo} days ago`;
-    return `${code("F", i, item)} ${item.name}${size(item)}${qty > 1 ? `, ${formatQty(qty)}×` : ""}, bought ${when}`;
+    return `${code("F", i, item)} ${name(item)}${size(item)}${qty > 1 ? `, ${formatQty(qty)}×` : ""}, bought ${when}`;
   });
   const stapleLines = pick.staples.map(({ item, level, estimated }, i) =>
-    `${code("S", i, item)} ${item.name}${size(item)}: ${estimated ? "about " : ""}${levelLabel(level).toLowerCase()} left`,
+    `${code("S", i, item)} ${name(item)}${size(item)}: ${estimated ? "about " : ""}${levelLabel(level).toLowerCase()} left`,
   );
   const otherLines = pick.other.map((item, i) => {
     const qty = Number(item.quantity);
-    return `${code("P", i, item)} ${item.name}${size(item)}${qty > 1 ? ` ×${formatQty(qty)}` : ""}`;
+    return `${code("P", i, item)} ${name(item)}${size(item)}${qty > 1 ? ` ×${formatQty(qty)}` : ""}`;
   });
-  const recentTitles = [...new Set((recentRes.data ?? []).map((r: { title: string }) => r.title))].slice(0, 30);
+  const recentTitles = [...new Set((recentRes.data ?? []).map((r: { title: string }) => oneLine(r.title, 120)).filter(Boolean))].slice(0, 30);
 
   const prompt = buildPrompt({ count, prefs, locale, freshLines, stapleLines, otherLines, recentTitles, freshIsRecent: pick.freshIsRecent });
 
-  // Daily allowance per person (lib/ai-limits.ts)
-  const quota = await takeAiQuota(user.id, "recipes");
-  if (!quota.ok) return quota.response;
-
-  let parsed: unknown;
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const res = await ai.models.generateContent({
+  const ai = await askAi({
+    userId: user.id,
+    kind: "recipes",
+    label: "recipe generation",
+    apiKey,
+    request: {
       model: MODEL,
       contents: [{ role: "user", parts: [{ text: prompt }] }],
-      config: {
-        responseMimeType: "application/json",
-        responseSchema,
-        temperature: 0.8, // some variety between batches
-        ...(MODEL.includes("2.5-flash") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-      },
-    });
-    parsed = JSON.parse(res.text ?? "{}");
-  } catch (err) {
-    console.error("recipe generation failed", err);
-    const busy = providerBusy(err);
-    if (busy) await quota.giveBack(); // nothing was generated, so it doesn't count
-    return NextResponse.json(
-      { error: busy ? "The recipe helper is busy. Try again in a minute." : "Couldn't come up with recipes. Try again." },
-      { status: busy ? 503 : 502 },
-    );
-  }
+      config: { responseSchema, temperature: 0.8 }, // some variety between batches
+    },
+    timing: { budgetMs: 40_000, attemptMs: 25_000 }, // the route may run for 45 s
+    messages: { busy: "The recipe helper is busy. Try again in a minute.", failed: "Couldn't come up with recipes. Try again." },
+  });
+  if (ai.response) return ai.response;
 
-  const recipes = sanitize(parsed, codes, prefs.noExtras);
+  const recipes = sanitize(ai.data, codes, prefs.noExtras);
   if (!recipes.length) return NextResponse.json({ error: "Couldn't come up with recipes. Try again." }, { status: 502 });
 
   const batch_id = randomUUID();
@@ -162,7 +147,7 @@ export async function POST(req: Request) {
   if (error) return NextResponse.json({ error: setupMessage(error) }, { status: 500 });
 
   return NextResponse.json({ recipes: saved });
-}
+});
 
 function setupMessage(error: { code?: string; message?: string }) {
   return error.code === "42P01" || /recipes/.test(error.message ?? "")

@@ -14,7 +14,7 @@ beforeEach(() => {
   createClient.mockClear();
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://x.supabase.co";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
-  for (const k of ["AI_DAILY_SCANS", "AI_DAILY_RECIPES", "AI_DAILY_COMMANDS", "AI_DAILY_DICTATIONS", "AI_DAILY_LIMIT_ALL_USERS", "AI_LIMIT_TIMEZONE"]) delete process.env[k];
+  for (const k of ["AI_DAILY_SCANS", "AI_DAILY_RECIPES", "AI_DAILY_COMMANDS", "AI_DAILY_DICTATIONS", "AI_DAILY_CARDS", "AI_DAILY_LIMIT_ALL_USERS", "AI_LIMIT_TIMEZONE"]) delete process.env[k];
   rpc.mockResolvedValue({ data: { ok: true, used: 1, limit: 30, resets_at: new Date(Date.now() + 3_600_000).toISOString() }, error: null });
 });
 afterEach(() => void (process.env = { ...ENV }));
@@ -27,12 +27,12 @@ describe("takeAiQuota: what it asks the database", () => {
     await takeAiQuota("u1", "scan");
     expect(rpc).toHaveBeenCalledWith("ai_quota_take", expect.objectContaining({ p_user: "u1", p_kind: "scan" }));
   });
-  it.each([["scan", 30], ["recipes", 15], ["command", 100], ["dictate", 20]] as const)("the default daily allowance for %s is %i", async (kind, limit) => {
+  it.each([["scan", 30], ["recipes", 15], ["command", 100], ["dictate", 20], ["card", 30]] as const)("the default daily allowance for %s is %i", async (kind, limit) => {
     const { takeAiQuota } = await load();
     await takeAiQuota("u1", kind);
     expect(args().p_limit).toBe(limit);
   });
-  it.each([["scan", "AI_DAILY_SCANS"], ["recipes", "AI_DAILY_RECIPES"], ["command", "AI_DAILY_COMMANDS"], ["dictate", "AI_DAILY_DICTATIONS"]] as const)("%s can be changed with %s", async (kind, env) => {
+  it.each([["scan", "AI_DAILY_SCANS"], ["recipes", "AI_DAILY_RECIPES"], ["command", "AI_DAILY_COMMANDS"], ["dictate", "AI_DAILY_DICTATIONS"], ["card", "AI_DAILY_CARDS"]] as const)("%s can be changed with %s", async (kind, env) => {
     process.env[env] = "7";
     const { takeAiQuota } = await load();
     await takeAiQuota("u1", kind);
@@ -56,15 +56,34 @@ describe("takeAiQuota: what it asks the database", () => {
     await takeAiQuota("u1", "scan");
     expect(args().p_limit).toBe(7);
   });
-  it("passes the overall daily cap if there is one, otherwise none", async () => {
-    let m = await load();
+  it("caps everyone together by default (2,000 a day), so open sign-up can't run up the AI bill", async () => {
+    const m = await load();
     await m.takeAiQuota("u1", "scan");
-    expect(args().p_global_limit).toBeNull();
-    rpc.mockClear();
+    expect(args().p_global_limit).toBe(2000);
+  });
+  it("the overall cap can be changed", async () => {
     process.env.AI_DAILY_LIMIT_ALL_USERS = "500";
-    m = await load();
+    const m = await load();
     await m.takeAiQuota("u1", "scan");
     expect(args().p_global_limit).toBe(500);
+  });
+  it("0 stops all AI use for everyone", async () => {
+    process.env.AI_DAILY_LIMIT_ALL_USERS = "0";
+    const m = await load();
+    await m.takeAiQuota("u1", "scan");
+    expect(args().p_global_limit).toBe(0);
+  });
+  it.each([["off"], ["none"], ["UNLIMITED"], [" Off "]])("%j removes the overall cap, on purpose", async (v) => {
+    process.env.AI_DAILY_LIMIT_ALL_USERS = v;
+    const m = await load();
+    await m.takeAiQuota("u1", "scan");
+    expect(args().p_global_limit).toBeNull();
+  });
+  it.each([["abc"], ["-1"], [""]])("a typo (%j) keeps the default cap rather than silently removing it", async (v) => {
+    process.env.AI_DAILY_LIMIT_ALL_USERS = v;
+    const m = await load();
+    await m.takeAiQuota("u1", "scan");
+    expect(args().p_global_limit).toBe(2000);
   });
   it("counts the day in Sydney unless told otherwise, and falls back to UTC for a time zone that doesn't exist", async () => {
     let m = await load();
@@ -126,7 +145,7 @@ describe("takeAiQuota: the answer", () => {
     expect(Number(q.response.headers.get("Retry-After"))).toBeLessThanOrEqual(5 * 3600);
     expect(body.resets_at).toBeTruthy();
   });
-  it.each([["scan", "receipt scans"], ["recipes", "recipe requests"], ["command", "smart commands"], ["dictate", "recipes added by voice or photo"]] as const)("names %s as '%s'", async (kind, label) => {
+  it.each([["scan", "receipt scans"], ["recipes", "recipe requests"], ["command", "smart commands"], ["dictate", "recipes added by voice or photo"], ["card", "engineer's cards"]] as const)("names %s as '%s'", async (kind, label) => {
     refuse({ reason: "user", limit: 9 });
     const { takeAiQuota } = await load();
     const q = await takeAiQuota("u1", kind);
@@ -187,5 +206,59 @@ describe("providerBusy", () => {
   it("copes with things that aren't errors", async () => {
     const { providerBusy } = await load();
     for (const v of [null, undefined, "x", 5, {}]) expect(providerBusy(v)).toBe(false);
+  });
+});
+
+describe("when the database can't be reached", () => {
+  it("answers 503 'try again' if the allowance call throws, instead of crashing the request", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    rpc.mockRejectedValue(new TypeError("fetch failed"));
+    const { takeAiQuota } = await load();
+    const q = await takeAiQuota("u1", "scan");
+    expect(q.ok).toBe(false);
+    if (!q.ok) {
+      expect(q.response.status).toBe(503);
+      expect(JSON.stringify(await q.response.json())).not.toContain("fetch failed");
+    }
+    expect(rpc).toHaveBeenCalledTimes(1); // never repeated: taking an allowance twice would double-count
+    spy.mockRestore();
+  });
+});
+
+describe("giveBack", () => {
+  const taken = async () => {
+    const { takeAiQuota } = await load();
+    const q = await takeAiQuota("u1", "scan");
+    if (!q.ok) throw new Error("expected an allowance");
+    rpc.mockClear();
+    return q;
+  };
+  it("returns the allowance with one call when all is well", async () => {
+    const q = await taken();
+    rpc.mockResolvedValue({ data: null, error: null });
+    await q.giveBack();
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith("ai_quota_give_back", expect.objectContaining({ p_user: "u1", p_kind: "scan" }));
+  });
+  it("tries again once if the first call fails, so a blip doesn't cost the person a scan", async () => {
+    const q = await taken();
+    rpc.mockResolvedValueOnce({ data: null, error: { message: "blip" } }).mockResolvedValue({ data: null, error: null });
+    await q.giveBack();
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+  it("tries again once if the call throws", async () => {
+    const q = await taken();
+    rpc.mockRejectedValueOnce(new TypeError("fetch failed")).mockResolvedValue({ data: null, error: null });
+    await q.giveBack();
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+  it("gives up quietly after two failures (and logs it) rather than breaking the response", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const q = await taken();
+    rpc.mockResolvedValue({ data: null, error: { message: "down" } });
+    await expect(q.giveBack()).resolves.toBeUndefined();
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(spy).toHaveBeenCalledWith("ai quota give-back failed", expect.anything());
+    spy.mockRestore();
   });
 });

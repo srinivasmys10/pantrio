@@ -11,15 +11,14 @@
     "test:watch": "vitest",
     "test:sql": "vitest run tests/sql",
     "test:unit": "vitest run tests/unit",
-    "bench": "vitest run -c vitest.bench.config.mts"
+    "bench": "vitest run -c vitest.bench.config.mts",
+    "eval:cards": "vitest run -c vitest.eval.config.mts"
   },
   "dependencies": {
-    "@google/genai": "^1.0.0",
     "@supabase/supabase-js": "^2.49.0",
     "@tanstack/react-query": "^5.66.0",
     "@zxing/browser": "^0.1.5",
     "@zxing/library": "^0.21.3",
-    "clsx": "^2.1.1",
     "framer-motion": "^12.0.0",
     "lucide-react": "^0.475.0",
     "next": "^15.3.0",
@@ -38,5 +37,8 @@
     "tailwindcss": "^4.0.0",
     "typescript": "^5.6.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "postcss": "^8.5.35"
   }
 }

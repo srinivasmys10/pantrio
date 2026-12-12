@@ -1,22 +1,25 @@
 // Server only: imported by the API routes. Never import this from a client component.
 import { NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { retry } from "./retry";
 
-export type AiKind = "scan" | "recipes" | "command" | "dictate";
+export type AiKind = "scan" | "recipes" | "command" | "dictate" | "card";
 
 /** Per person, per day. Override with the env vars below; 0 turns a feature off. */
-const DEFAULTS: Record<AiKind, number> = { scan: 30, recipes: 15, command: 100, dictate: 20 };
+const DEFAULTS: Record<AiKind, number> = { scan: 30, recipes: 15, command: 100, dictate: 20, card: 30 };
 const ENV: Record<AiKind, string> = {
   scan: "AI_DAILY_SCANS",
   recipes: "AI_DAILY_RECIPES",
   command: "AI_DAILY_COMMANDS",
   dictate: "AI_DAILY_DICTATIONS",
+  card: "AI_DAILY_CARDS",
 };
 const LABEL: Record<AiKind, string> = {
   scan: "receipt scans",
   recipes: "recipe requests",
   command: "smart commands",
   dictate: "recipes added by voice or photo", // dictation and photos share one allowance
+  card: "engineer's cards",
 };
 
 function readInt(name: string): number | null {
@@ -24,6 +27,17 @@ function readInt(name: string): number | null {
   if (!raw) return null;
   const n = Number(raw);
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+}
+
+/**
+ * One cap for everyone together, so open sign-up can't run up your AI bill. Default 2,000 calls a day.
+ * Set AI_DAILY_LIMIT_ALL_USERS to a number to change it, or to "off" to remove it.
+ */
+export const DEFAULT_GLOBAL_LIMIT = 2000;
+function globalLimit(): number | null {
+  const raw = process.env.AI_DAILY_LIMIT_ALL_USERS?.trim().toLowerCase();
+  if (raw === "off" || raw === "none" || raw === "unlimited") return null;
+  return readInt("AI_DAILY_LIMIT_ALL_USERS") ?? DEFAULT_GLOBAL_LIMIT;
 }
 
 /** The day resets at midnight here. Defaults to Sydney, like the app's other defaults (AUD, day-first dates). */
@@ -60,13 +74,16 @@ export async function takeAiQuota(userId: string, kind: AiKind): Promise<Quota> 
     return { ok: false, response: NextResponse.json({ error: "Server is missing SUPABASE_SERVICE_ROLE_KEY" }, { status: 500 }) };
   }
   const tz = limitTimeZone();
-  const { data, error } = await sb.rpc("ai_quota_take", {
-    p_user: userId,
-    p_kind: kind,
-    p_limit: readInt(ENV[kind]) ?? DEFAULTS[kind],
-    p_global_limit: readInt("AI_DAILY_LIMIT_ALL_USERS"),
-    p_tz: tz,
-  });
+  // Not retried: taking an allowance isn't safe to repeat if the first call got through but its answer was lost.
+  const { data, error } = await Promise.resolve(
+    sb.rpc("ai_quota_take", {
+      p_user: userId,
+      p_kind: kind,
+      p_limit: readInt(ENV[kind]) ?? DEFAULTS[kind],
+      p_global_limit: globalLimit(),
+      p_tz: tz,
+    }),
+  ).catch((err: unknown) => ({ data: null, error: err }));
   if (error || !data) {
     console.error("ai quota check failed", error);
     return { ok: false, response: NextResponse.json({ error: "Couldn't check your daily limit. Try again shortly." }, { status: 503 }) };
@@ -92,10 +109,19 @@ export async function takeAiQuota(userId: string, kind: AiKind): Promise<Quota> 
 
   return {
     ok: true,
+    // Best effort, but tried twice: a blip here would otherwise cost the person an allowance for nothing.
     giveBack: async () => {
       try {
-        await sb.rpc("ai_quota_give_back", { p_user: userId, p_kind: kind, p_tz: tz });
-      } catch {}
+        await retry(
+          async () => {
+            const { error } = await sb.rpc("ai_quota_give_back", { p_user: userId, p_kind: kind, p_tz: tz });
+            if (error) throw error;
+          },
+          { tries: 2, baseMs: 200 },
+        );
+      } catch (err) {
+        console.error("ai quota give-back failed", err);
+      }
     },
   };
 }

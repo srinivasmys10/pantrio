@@ -38,7 +38,7 @@ describe("AI allowance: ai_quota_take / ai_quota_give_back", () => {
     const q = await db.user("Q2");
     expect((await take(q.id, "scan", 1)).ok).toBe(true);
     expect((await take(q.id, "scan", 1)).ok).toBe(false);
-    for (const kind of ["recipes", "command", "dictate"]) expect((await take(q.id, kind, 1)).ok).toBe(true);
+    for (const kind of ["recipes", "command", "dictate", "card"]) expect((await take(q.id, kind, 1)).ok).toBe(true);
   });
   it("each person has their own allowance", async () => {
     const a = await db.user("Q3a"), b = await db.user("Q3b");

@@ -3,7 +3,7 @@
 -- Run in Supabase -> SQL Editor. Safe to re-run.
 -- Every file here is also part of supabase/schema.sql: on a new database just run that.
 --
---  * ai_usage: how many AI calls each person made per day (scan, recipes, command, dictate).
+--  * ai_usage: how many AI calls each person made per day (scan, recipes, command, dictate, card).
 --  * ai_quota_take / ai_quota_give_back: used by the server only (service role key).
 -- =====================================================================
 
@@ -11,14 +11,14 @@
 create table if not exists public.ai_usage (
   user_id  uuid not null references auth.users on delete cascade,
   day      date not null,
-  kind     text not null check (kind in ('scan', 'recipes', 'command', 'dictate')),
+  kind     text not null check (kind in ('scan', 'recipes', 'command', 'dictate', 'card')),
   calls    int  not null default 0,
   primary key (user_id, day, kind)
 );
 create index if not exists ai_usage_day_idx on public.ai_usage (day);
 -- Databases created before recipe dictation: allow its counter too
 alter table public.ai_usage drop constraint if exists ai_usage_kind_check;
-alter table public.ai_usage add constraint ai_usage_kind_check check (kind in ('scan', 'recipes', 'command', 'dictate'));
+alter table public.ai_usage add constraint ai_usage_kind_check check (kind in ('scan', 'recipes', 'command', 'dictate', 'card'));
 alter table public.ai_usage enable row level security;   -- no policies on purpose
 
 -- Takes one call from today's allowance. Returns {ok, reason, used, limit, resets_at}.

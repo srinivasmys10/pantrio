@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { photoBytes } from "../helpers/images";
 import { bearer, generateContent, geminiCtor, geminiSays, getUser, giveBack, providerError, resetApiMocks, takeAiQuota } from "../helpers/api-mocks";
 
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ auth: { getUser: (...a: unknown[]) => getUser(...a) } }) }));
-vi.mock("@google/genai", () => ({
-  Type: { OBJECT: "OBJECT", ARRAY: "ARRAY", STRING: "STRING", NUMBER: "NUMBER", BOOLEAN: "BOOLEAN", INTEGER: "INTEGER" },
-  GoogleGenAI: class { constructor(o: unknown) { geminiCtor(o); } models = { generateContent: (...a: unknown[]) => generateContent(...a) }; },
-}));
 vi.mock("@/lib/ai-limits", async (orig) => ({ ...(await orig<typeof import("@/lib/ai-limits")>()), takeAiQuota: (...a: unknown[]) => takeAiQuota(...a) }));
 
 const ENV = { ...process.env };
@@ -24,7 +21,7 @@ beforeEach(async () => {
 });
 afterEach(() => void (process.env = { ...ENV }));
 
-const image = (size = 1000, type = "image/jpeg") => new Blob([new Uint8Array(size).fill(1)], { type });
+const image = (size = 1000, type = "image/jpeg") => new Blob([photoBytes(size, type)], { type });
 const call = (o: { headers?: Record<string, string>; fields?: Record<string, string | Blob | null>; body?: BodyInit } = {}) => {
   const form = new FormData();
   const fields = { image: image(), ...o.fields };
@@ -128,7 +125,7 @@ describe("what's sent to the AI", () => {
     await call({ fields: { image: image(3, "image/png") } });
     const req = generateContent.mock.calls[0][0];
     const [photo, prompt] = req.contents[0].parts;
-    expect(photo.inlineData).toEqual({ mimeType: "image/png", data: Buffer.from([1, 1, 1]).toString("base64") });
+    expect(photo.inlineData).toEqual({ mimeType: "image/png", data: Buffer.from(photoBytes(3, "image/png")).toString("base64") });
     expect(prompt.text).toMatch(/grocery receipts/);
     expect(req.config).toMatchObject({ responseMimeType: "application/json", temperature: 0.1 });
   });
@@ -267,5 +264,82 @@ describe("only photos are accepted (and a refusal doesn't use the allowance)", (
   });
   it("checks the size first, so an oversized file of the wrong type says 'too large'", async () => {
     expect((await call({ fields: { image: image(6 * 1024 * 1024 + 1, "text/plain") } })).status).toBe(413);
+  });
+});
+
+describe("when things go wrong along the way", () => {
+  beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("a busy AI that recovers on the second try still gives the person their receipt, and costs one allowance", async () => {
+    generateContent.mockRejectedValueOnce(providerError(503));
+    geminiSays({ items: [{ name: "Milk", raw_text: "MILK", quantity: 1, category: "Dairy & Eggs", location: "fridge" }] });
+    const r = await call();
+    expect(r.status).toBe(200);
+    expect((await json(r)).items[0].name).toBe("Milk");
+    expect(generateContent).toHaveBeenCalledTimes(2);
+    expect(takeAiQuota).toHaveBeenCalledTimes(1);
+    expect(giveBack).not.toHaveBeenCalled();
+  });
+  it("a rate-limited AI is retried too", async () => {
+    generateContent.mockRejectedValueOnce(providerError(429));
+    geminiSays({ items: [] });
+    expect((await call()).status).toBe(200);
+    expect(generateContent).toHaveBeenCalledTimes(2);
+  });
+  it("an AI that stays busy: gives up after three tries, says 503 so the app queues the photo, and refunds the allowance once", async () => {
+    generateContent.mockRejectedValue(providerError(503));
+    const r = await call();
+    expect(r.status).toBe(503);
+    expect(generateContent).toHaveBeenCalledTimes(3);
+    expect(giveBack).toHaveBeenCalledTimes(1);
+  });
+  it("a dropped connection to the AI is treated as 'busy' (503 + refund), not as an unreadable receipt", async () => {
+    generateContent.mockRejectedValue(new TypeError("fetch failed"));
+    const r = await call();
+    expect(r.status).toBe(503);
+    expect(giveBack).toHaveBeenCalledTimes(1);
+  });
+  it("an AI that rejects the request (400) isn't retried", async () => {
+    generateContent.mockRejectedValue(providerError(400));
+    expect((await call()).status).toBe(502);
+    expect(generateContent).toHaveBeenCalledTimes(1);
+  });
+  it("answers 503 (not 'sign in again') when the sign-in check can't reach Supabase; nothing is spent", async () => {
+    getUser.mockRejectedValue(new TypeError("fetch failed"));
+    const r = await call();
+    expect(r.status).toBe(503);
+    expect(takeAiQuota).not.toHaveBeenCalled();
+    expect(generateContent).not.toHaveBeenCalled();
+  });
+  it("answers 503 when the daily allowance can't be checked", async () => {
+    takeAiQuota.mockResolvedValue({ ok: false, response: Response.json({ error: "Couldn't check your daily limit. Try again shortly." }, { status: 503 }) });
+    expect((await call()).status).toBe(503);
+    expect(generateContent).not.toHaveBeenCalled();
+  });
+  it("an unexpected crash comes back as JSON the app can read, not an empty 500", async () => {
+    takeAiQuota.mockRejectedValue(new Error("kaboom"));
+    const r = await call();
+    expect(r.status).toBe(500);
+    expect((await json(r)).error).toMatch(/Try again/);
+  });
+});
+
+describe("the file really has to be a photo", () => {
+  const fake = (bytes: Uint8Array<ArrayBuffer> | string, type = "image/jpeg") => new Blob([bytes], { type });
+  it.each([
+    ["text claiming to be a JPEG", "just some text"],
+    ["a web page claiming to be a JPEG", "<html><script>alert(1)</script></html>"],
+    ["a PDF claiming to be a JPEG", "%PDF-1.7 0123456789"],
+  ])("refuses %s (415), before using the allowance or the AI", async (_n, content) => {
+    const r = await call({ fields: { image: fake(content) } });
+    expect(r.status).toBe(415);
+    expect(takeAiQuota).not.toHaveBeenCalled();
+    expect(generateContent).not.toHaveBeenCalled();
+  });
+  it("tells the AI what the file really is, not what the browser claimed", async () => {
+    geminiSays({ items: [] });
+    await call({ fields: { image: fake(photoBytes(50, "image/png"), "image/jpeg") } });
+    expect(generateContent.mock.calls[0][0].contents[0].parts[0].inlineData.mimeType).toBe("image/png");
   });
 });

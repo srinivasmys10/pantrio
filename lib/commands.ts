@@ -6,7 +6,8 @@
  * the AI, which only picks from your real kitchen items. Nothing happens until you confirm.
  */
 
-import { supabase } from "./supabase";
+import { fetchWithTimeout } from "./retry";
+import { accessToken } from "./token";
 import { isInStock, stockOf } from "./stock";
 import type { Item, Meal, PlanKind, Recipe } from "./types";
 import { addDays, matchesQuery, nameKey, sameProduct, titleCase, todayISO } from "./utils";
@@ -239,14 +240,17 @@ export function parseLocal(text: string, items: Item[], ctx?: CommandContext): P
 /* ---------------------------------------------------------------- AI fallback */
 
 async function parseWithAI(text: string, items: Item[]): Promise<Plan | null> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
+  const token = await accessToken();
   if (!token) return null;
-  const res = await fetch("/api/command", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ text, items: items.slice(0, 250).map((i) => ({ id: i.id, name: i.name, unit: i.unit })) }),
-  });
+  const res = await fetchWithTimeout(
+    "/api/command",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ text, items: items.slice(0, 250).map((i) => ({ id: i.id, name: i.name, unit: i.unit })) }),
+    },
+    20_000, // a stalled AI call shouldn't leave the command bar spinning: planCommand falls back to the on-device reading
+  );
   if (res.status === 429) {
     // Daily limit reached: use what the on-device rules understood, and say why the rest wasn't.
     const err = (await res.json().catch(() => null)) as { code?: string; error?: string } | null;

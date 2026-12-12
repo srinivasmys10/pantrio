@@ -16,7 +16,7 @@ do $$
 begin
   if to_regclass('public.ai_usage') is not null then
     alter table public.ai_usage drop constraint if exists ai_usage_kind_check;
-    alter table public.ai_usage add constraint ai_usage_kind_check check (kind in ('scan', 'recipes', 'command', 'dictate'));
+    alter table public.ai_usage add constraint ai_usage_kind_check check (kind in ('scan', 'recipes', 'command', 'dictate', 'card'));
   end if;
 end $$;
 

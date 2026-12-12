@@ -108,6 +108,16 @@ Covers everything changed on 7 Dec 2026, plus a quick pass over the older featur
 
 ---
 
+## 3b. Renaming lines on the review screen
+- [ ] Scan a receipt. Each name shows a ✎ and a border on hover; tap it and type a new name. The emoji follows the new name.
+- [ ] While typing, names from your kitchen are suggested. Pick one you have in another spot (e.g. Bananas in the pantry): when you leave the field, its place and category switch to match and the row shows *will top up* / *Replaces the one at home*.
+- [ ] Under a renamed line: **Back to “…”** restores the suggested name (Escape does too), and *Next time, read “RAW” as “New name”* is ticked.
+- [ ] Add the items, then scan the same receipt again: the renamed line comes up with your name.
+- [ ] Untick *Next time…*, add, rescan: the line shows the AI's name again.
+- [ ] A receipt where the store prints the same text on two lines (e.g. two "FRUIT & VEG"): both lines say *On 2 lines of this receipt…* and *Next time…* starts unticked. Name them Bananas and Apples, add, rescan: neither name was learned.
+- [ ] Clear a ticked line's name and tap **Add**: *One ticked item has no name*, and the empty field gets focus. Unticking it lets you add the rest.
+- [ ] A receipt saved offline by the previous version still opens for review and adds normally.
+
 ## 4. Daily AI limits
 
 Set low limits in `.env.local` for testing, then restart:
@@ -355,6 +365,27 @@ Use **Chrome** (laptop or Android) or **Safari** (iPhone/Mac).
 - [ ] Other sheets still look and behave normally since they now open on top of the page: Add dish, dish details, Shop for the week, Fill empty days, I cooked this.
 
 ---
+
+## 11b. Engineer's card
+Run `supabase/migrations/10_engineer_cards.sql` (or `schema.sql`) first.
+- [ ] Open any recipe with steps. Between **Ingredients** and **Method** there's an **Engineer's card** section with **Make engineer's card**.
+- [ ] Tap it: within a few seconds a table appears. Ingredients are down the left in the order they go in; each box to the right spans the rows it combines, and the last column (tinted) is the finished dish.
+- [ ] A baking recipe shows "preheat oven…" as a row across the top. Ingredients you don't have are tinted amber.
+- [ ] On a phone the table scrolls sideways if it's wide; the sheet itself doesn't.
+- [ ] Close and reopen the recipe: the card is still there without asking the AI again. Turn on flight mode and reopen: still there.
+- [ ] Second household member: the card appears for them too, live.
+- [ ] **Edit** the recipe and change an amount or a step: the card shows *The recipe was edited after this card was made* with **Update card**. Tap it and the warning goes.
+- [ ] A recipe with no steps: the button reads *Add the steps first* and is disabled.
+- [ ] Offline: tapping the button shows *You're offline. This needs internet.* and no allowance is used.
+- [ ] Set `AI_DAILY_CARDS=1`: the second card of the day is refused with *You've used today's 1 engineer's cards. More tomorrow.*
+- [ ] On a database without migration 10: the card still appears, with a warning that it isn't saved.
+- [ ] A recipe ending in "serve": the card ends at the last real step, with no empty *serve* column (a garnish added at the end still gets its box).
+- [ ] With `GEMINI_API_KEY` in `.env.local`: `npm run eval:cards` prints a table for 6 recipes and writes `bench/out/engineer-cards-v2.md`. Most should say *ok*; open the file and check the cards read sensibly.
+- [ ] **Copy as text**: *Card copied*. Paste into a message: title, time, "First: …", numbered lines ("5. stir-fry 2 min: step 3 + step 4"), anything not on the card under *Also*, then *Tips*.
+- [ ] **Print** (laptop): the preview shows only the title, time and the card. No sidebar, recipe sheet or toasts. Shaded boxes are kept; no amber "to buy" tint.
+- [ ] Print in **dark mode**: still black on white.
+- [ ] Cancel the print dialog: the recipe sheet is exactly as before, and Print works again.
+- [ ] Phone (Safari / Chrome): **Print** opens the system print / save-as-PDF sheet with just the card.
 
 ## 12. Scrolling and speed
 

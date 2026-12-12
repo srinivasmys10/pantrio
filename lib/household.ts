@@ -4,7 +4,9 @@ import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "./auth";
 import { clearLocal } from "./offline";
+import { fetchWithTimeout } from "./retry";
 import { supabase } from "./supabase";
+import { accessToken } from "./token";
 
 export type Member = {
   user_id: string;
@@ -129,9 +131,8 @@ export const setDisplayName = (name: string) => call<void>("set_display_name", {
 /** Asks the server to delete receipt photos left behind (e.g. after "Start fresh"). Best effort. */
 export async function cleanUpPhotos() {
   try {
-    const { data } = await supabase.auth.getSession();
-    const token = data.session?.access_token;
-    if (token) await fetch("/api/storage-cleanup", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+    const token = await accessToken();
+    if (token) await fetchWithTimeout("/api/storage-cleanup", { method: "POST", headers: { Authorization: `Bearer ${token}` } }, 20_000);
   } catch {}
 }
 

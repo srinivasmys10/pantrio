@@ -4,7 +4,7 @@ type Result = { data?: unknown; error?: { code?: string; message?: string } | nu
 
 /**
  * A fake database client that just answers the query chains the API routes use
- * (from(t).select().gte().order().limit(), .insert().select(), .delete().in(), rpc, auth.getUser).
+ * (from(t).select().gte().order().limit(), .insert().select(), .update().eq(), .delete().in(), rpc, auth.getUser).
  * Set `results.<table>` to control what each table returns.
  */
 export function fakeSb(results: Record<string, Result | ((op: string, arg?: unknown) => Result)> = {}) {
@@ -27,6 +27,7 @@ export function fakeSb(results: Record<string, Result | ((op: string, arg?: unkn
     from: (table: string) => ({
       select: (cols?: string) => chain(table, "select", cols),
       insert: (rows: unknown) => ({ select: () => chain(table, "insert", rows) }),
+      update: (patch: unknown) => chain(table, "update", patch),
       delete: () => chain(table, "delete"),
     }),
     storage: { from: (bucket: string) => ({ remove: vi.fn(async (paths: string[]) => (log.push({ table: bucket, op: "storage.remove", arg: paths }), results["storage.remove"] ?? { data: [], error: null })) }) },

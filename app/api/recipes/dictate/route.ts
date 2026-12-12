@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { GoogleGenAI } from "@google/genai";
-import { providerBusy, takeAiQuota } from "@/lib/ai-limits";
-import { RECIPE_MODEL, kitchenCodes, ownRecipeSchema, signedIn, strings, toDraft, writingRules } from "@/lib/recipe-parse";
+import { askAi } from "@/lib/ai-call";
+import { RECIPE_MODEL, kitchenCodes, ownRecipeSchema, strings, toDraft, writingRules } from "@/lib/recipe-parse";
+import { readJson, safeLocale } from "@/lib/request-guard";
+import { guarded, signedIn } from "@/lib/server-auth";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -16,16 +17,18 @@ const MAX_CHARS = 8000; // about 15 minutes of talking
 
 type Body = { text?: unknown; locale?: unknown };
 
-export async function POST(req: Request) {
+export const POST = guarded(async (req: Request) => {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return NextResponse.json({ error: "Server is missing GEMINI_API_KEY" }, { status: 500 });
 
   const auth = await signedIn(req);
-  if ("error" in auth) return auth.error;
+  if (auth.error) return auth.error;
 
-  const body = ((await req.json().catch(() => ({}))) ?? {}) as Body;
+  const parsedBody = await readJson(req, 256_000);
+  if (parsedBody.error) return parsedBody.error;
+  const body = parsedBody.body as Body;
   const text = typeof body.text === "string" ? body.text.replace(/\s+/g, " ").trim() : "";
-  const locale = typeof body.locale === "string" ? body.locale.slice(0, 35) : "en-AU";
+  const locale = safeLocale(body.locale);
   if (text.length < MIN_CHARS) {
     return NextResponse.json({ error: "Say a bit more: the dish, what goes in it and how you make it." }, { status: 400 });
   }
@@ -35,33 +38,22 @@ export async function POST(req: Request) {
 
   const kitchen = await kitchenCodes(auth.sb);
 
-  // Daily allowance per person (lib/ai-limits.ts). Checked last, so bad requests don't use it up.
-  const quota = await takeAiQuota(auth.user.id, "dictate");
-  if (!quota.ok) return quota.response;
-
-  let parsed: Record<string, unknown>;
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const res = await ai.models.generateContent({
+  // Checked last (inside askAi), so bad requests don't use up the allowance.
+  const ai = await askAi({
+    userId: auth.user.id,
+    kind: "dictate",
+    label: "recipe dictation",
+    apiKey,
+    request: {
       model: RECIPE_MODEL,
       contents: [{ role: "user", parts: [{ text: buildPrompt(text, locale, kitchen.lines) }] }],
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: ownRecipeSchema,
-        temperature: 0.2,
-        ...(RECIPE_MODEL.includes("2.5-flash") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-      },
-    });
-    parsed = JSON.parse(res.text ?? "{}") as Record<string, unknown>;
-  } catch (err) {
-    console.error("recipe dictation failed", err);
-    const busy = providerBusy(err);
-    if (busy) await quota.giveBack(); // nothing was read, so it doesn't count
-    return NextResponse.json(
-      { error: busy ? "The recipe helper is busy. Try again in a minute." : "Couldn't read that recipe. Try again." },
-      { status: busy ? 503 : 502 },
-    );
-  }
+      config: { responseSchema: ownRecipeSchema, temperature: 0.2 },
+    },
+    timing: { budgetMs: 25_000, attemptMs: 14_000 }, // the route may run for 30 s
+    messages: { busy: "The recipe helper is busy. Try again in a minute.", failed: "Couldn't read that recipe. Try again." },
+  });
+  if (ai.response) return ai.response;
+  const parsed = ai.data as Record<string, unknown>;
 
   const unclear = strings(parsed.unclear);
   const recipe = toDraft(parsed, kitchen.codes);
@@ -78,7 +70,7 @@ export async function POST(req: Request) {
     );
   }
   return NextResponse.json({ recipe, unclear });
-}
+});
 
 function buildPrompt(text: string, locale: string, kitchen: string[]) {
   return `Someone dictated one of their own recipes out loud. Turn it into a tidy written recipe.

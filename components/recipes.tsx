@@ -1,19 +1,18 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, m as motion } from "framer-motion";
-import { Bookmark, BookmarkCheck, Camera, Check, ChefHat, ChevronRight, Clock, ListPlus, Mic, Pencil, Plus, Trash2, Users, X } from "lucide-react";
+import { Bookmark, BookmarkCheck, Camera, Check, ChefHat, Clock, ListPlus, Mic, Pencil, Plus, Trash2, Users, X } from "lucide-react";
 import { toast } from "sonner";
-import { useAuth } from "@/lib/auth";
-import { RECIPE_TTL_DAYS, TAG_LABEL, freshSignal, pickIngredients } from "@/lib/recipes-core";
+import { RECIPE_TTL_DAYS, TAG_LABEL} from "@/lib/recipes-core";
 import { isOwn, summarize, useRecipeActions, type IngredientRow, type KitchenIndex } from "@/lib/recipes";
 import { isOnList, useShoppingActions, useShoppingList } from "@/lib/shopping";
 import { ago, daysBetween, localDate, trackingOf } from "@/lib/stock";
 import { LOCATION_LABEL, type Item, type Recipe } from "@/lib/types";
 import { cn, titleCase, todayISO } from "@/lib/utils";
 import { CookPanel } from "./cook-panel";
+import { EngineerCardSection } from "./engineer-card";
 import { EditRecipeSheet } from "./recipe-form";
 import { FADE, SHEET_IN, SHEET_OUT, useSheetBehaviour } from "./sheet";
 import { Badge, Button } from "./ui";
@@ -356,6 +355,9 @@ export function RecipeSheet({
           )}
         </section>
 
+        {/* Engineer's card: the whole recipe as one "Cooking for Engineers" table */}
+        <EngineerCardSection recipe={recipe} kitchen={kitchen} />
+
         {/* Method */}
         <section className="mt-7">
           <h3 className="font-semibold">Method</h3>
@@ -453,56 +455,5 @@ function ListButton({ onList, onAdd, subtle }: { onList: boolean; onAdd: () => v
     <Button size="sm" variant={subtle ? "ghost" : "secondary"} onClick={onAdd} aria-label="Add to shopping list" className="shrink-0">
       <Plus className="size-4" /> {!subtle && "List"}
     </Button>
-  );
-}
-
-/* ---------------------------------------------------------------- inventory teaser */
-
-/** Small link on the Inventory screen when you've bought fresh food recently. */
-export function RecipeTeaser({ items, className }: { items: Item[]; className?: string }) {
-  const uid = useAuth().user?.id;
-  const pick = useMemo(() => pickIngredients(items, todayISO()), [items]);
-  const signal = freshSignal(pick);
-  const [hiddenFor, setHiddenFor] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!uid) return;
-    setHiddenFor(Number(localStorage.getItem(`pantrio:recipe-teaser:${uid}`) ?? 0));
-  }, [uid]);
-
-  if (hiddenFor === null || !pick.freshIsRecent || !pick.fresh.length || signal <= hiddenFor) return null;
-  const names = pick.fresh.slice(0, 3).map((f) => f.item.name);
-  const more = pick.fresh.length - names.length;
-
-  function hide() {
-    if (uid) localStorage.setItem(`pantrio:recipe-teaser:${uid}`, String(signal)); // back when new fresh food arrives
-    setHiddenFor(signal);
-  }
-
-  return (
-    <div className={cn("flex items-center gap-2 rounded-2xl border border-orange-200 bg-orange-50 p-1.5 pl-3.5 dark:border-orange-500/20 dark:bg-orange-500/10", className)}>
-      <Link href="/recipes" className="flex min-w-0 flex-1 items-center gap-3 py-1.5">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-orange-500 text-white">
-          <ChefHat className="size-5" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-medium text-orange-950 dark:text-orange-100">What can I cook?</span>
-          <span className="block truncate text-sm text-orange-900/70 dark:text-orange-200/70">
-            Ideas with your {names.join(", ")}
-            {more > 0 && ` +${more} more`}
-          </span>
-        </span>
-        <ChevronRight className="size-5 shrink-0 text-orange-700 dark:text-orange-300" />
-      </Link>
-      <button
-        type="button"
-        onClick={hide}
-        aria-label="Hide until I buy more fresh food"
-        title="Hide until I buy more fresh food"
-        className="grid size-9 shrink-0 place-items-center rounded-full text-orange-800/60 transition hover:bg-orange-100 hover:text-orange-900 dark:text-orange-200/60 dark:hover:bg-orange-500/10"
-      >
-        <X className="size-4" />
-      </button>
-    </div>
   );
 }

@@ -115,3 +115,31 @@ body {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Printing an engineer's card (components/engineer-card.tsx): only the card goes on paper. */
+[data-print-card] {
+  display: none;
+}
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  html.printing-card,
+  html.printing-card body {
+    background: #fff !important;
+    color: #000 !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+  html.printing-card body > :not([data-print-card]) {
+    display: none !important;
+  }
+  html.printing-card [data-print-card] {
+    display: block;
+    print-color-adjust: exact; /* keep the shaded boxes */
+    -webkit-print-color-adjust: exact;
+  }
+  html.printing-card [data-print-card] table {
+    break-inside: avoid;
+  }
+}

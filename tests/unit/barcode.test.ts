@@ -19,11 +19,13 @@ describe("lookupBarcode", () => {
     expect(url).toContain("product_name");
     expect(url).toContain("categories_tags");
   });
-  it("passes the abort signal through, so a slow lookup can be cancelled", async () => {
-    reply({ product_name: "Milk" });
+  it("cancels the request in flight when the caller's signal is aborted, so a slow lookup can be abandoned", async () => {
+    fetchMock.mockImplementation((_u: unknown, init: RequestInit) => new Promise((_r, rej) => init.signal!.addEventListener("abort", () => rej(new DOMException("x", "AbortError")))));
     const ctl = new AbortController();
-    await lookupBarcode("1", ctl.signal);
-    expect(fetchMock.mock.calls[0][1].signal).toBe(ctl.signal);
+    const p = lookupBarcode("1", ctl.signal).catch((e) => e);
+    ctl.abort();
+    expect((await p).name).toBe("AbortError");
+    expect(fetchMock).toHaveBeenCalledTimes(1); // and no retry
   });
   it("builds a product from the answer", async () => {
     reply({
@@ -99,5 +101,56 @@ describe("lookupBarcode", () => {
   it("lets a network failure be handled by the caller", async () => {
     fetchMock.mockRejectedValue(new TypeError("offline"));
     await expect(lookupBarcode("1")).rejects.toThrow("offline");
+  });
+});
+
+describe("lookupBarcode on a flaky connection", () => {
+  const ok = () => new Response(JSON.stringify({ status: 1, product: { product_name: "Milk" } }));
+  it("tries once more when the service is briefly down (503), and returns the product", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("busy", { status: 503 })).mockResolvedValue(ok());
+    expect((await lookupBarcode("1"))!.name).toBe("Milk");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it("tries once more after a dropped connection", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue(ok());
+    expect((await lookupBarcode("1"))!.name).toBe("Milk");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it("tries once more when it's rate limited (429)", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("slow down", { status: 429 })).mockResolvedValue(ok());
+    expect((await lookupBarcode("1"))!.name).toBe("Milk");
+  });
+  it("tries only twice, then says 'not found' if the service keeps failing", async () => {
+    fetchMock.mockImplementation(async () => new Response("down", { status: 503 }));
+    expect(await lookupBarcode("1")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it("does NOT retry a plain 'not found' (404): the product just isn't there", async () => {
+    fetchMock.mockResolvedValue(new Response("{}", { status: 404 }));
+    expect(await lookupBarcode("1")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it("copes with an answer that isn't JSON", async () => {
+    fetchMock.mockResolvedValue(new Response("<html>Gateway error</html>", { status: 200 }));
+    expect(await lookupBarcode("1")).toBeNull();
+  });
+  it("doesn't retry once the caller has cancelled", async () => {
+    const ctl = new AbortController();
+    fetchMock.mockImplementation(async () => {
+      ctl.abort();
+      throw new DOMException("aborted", "AbortError");
+    });
+    await expect(lookupBarcode("1", ctl.signal)).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it("gives up on a lookup that hangs (instead of spinning forever) and lets the caller handle it", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation((_u: unknown, init: RequestInit) => new Promise((_r, rej) => init.signal!.addEventListener("abort", () => rej(new DOMException("x", "AbortError")))));
+    const p = lookupBarcode("1").catch((e) => e);
+    await vi.runAllTimersAsync();
+    const err = await p;
+    expect(err.name).toBe("TimeoutError");
+    expect(fetchMock).toHaveBeenCalledTimes(2); // one retry
+    vi.useRealTimers();
   });
 });

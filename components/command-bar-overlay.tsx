@@ -1,8 +1,8 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent} from "react";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, m as motion } from "framer-motion";
+import { m as motion } from "framer-motion";
 import {
   Barcode, CalendarDays, Camera, ChefHat, CornerDownLeft, House, ListChecks, LoaderCircle, Mic, PencilLine, Receipt, Refrigerator, Search, ShoppingBasket,
   ShoppingCart, Snowflake, Package, Users, Wallet, type LucideIcon,

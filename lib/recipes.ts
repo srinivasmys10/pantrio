@@ -3,11 +3,14 @@
 import { useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "./auth";
+import type { EngineerCard } from "./engineer-card";
 import { RECIPE_TTL_DAYS } from "./recipes-core";
 import { enqueue, readOps, requestSync, uuid, type Op } from "./offline";
 import { isInStock, stockOf } from "./stock";
+import { postToApi } from "./retry";
 import { readSaved, saveLater } from "./saved";
 import { supabase } from "./supabase";
+import { accessToken } from "./token";
 import type { DictatedDraft, Item, Recipe, RecipeIngredient, RecipePrefs, RecipeSource } from "./types";
 import { addDays, nameKey, todayISO, tokens } from "./utils";
 
@@ -94,14 +97,16 @@ export function useRecipeActions() {
       /** Asks the AI for new ideas based on what's in the kitchen right now. */
       async generate(prefs: RecipePrefs, count?: number): Promise<Recipe[]> {
         needOnline();
-        const { data } = await supabase.auth.getSession();
-        const token = data.session?.access_token;
+        const token = await accessToken();
         if (!token) throw new Error("Please sign in again");
-        const res = await fetch("/api/recipes", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ ...prefs, ...(count ? { count } : {}), today: todayISO(), locale: navigator.language || "en-AU" }),
-        });
+        const res = await postToApi(
+          "/api/recipes",
+          {
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ ...prefs, ...(count ? { count } : {}), today: todayISO(), locale: navigator.language || "en-AU" }),
+          },
+          55_000, // the server gives up on the AI after 40 s
+        );
         const json = (await res.json().catch(() => null)) as { recipes?: Recipe[]; error?: string } | null;
         if (!res.ok) throw new Error(json?.error ?? "Couldn't get recipe ideas. Try again.");
         const list = json?.recipes ?? [];
@@ -112,14 +117,16 @@ export function useRecipeActions() {
       /** Reads a recipe you dictated (or typed in your own words). Returns a draft to check; nothing is saved yet. */
       async readDictated(text: string): Promise<{ recipe: DictatedDraft; unclear: string[] }> {
         needOnline();
-        const { data } = await supabase.auth.getSession();
-        const token = data.session?.access_token;
+        const token = await accessToken();
         if (!token) throw new Error("Please sign in again");
-        const res = await fetch("/api/recipes/dictate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ text, locale: navigator.language || "en-AU" }),
-        });
+        const res = await postToApi(
+          "/api/recipes/dictate",
+          {
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ text, locale: navigator.language || "en-AU" }),
+          },
+          40_000,
+        );
         const json = (await res.json().catch(() => null)) as { recipe?: DictatedDraft; unclear?: string[]; error?: string } | null;
         if (!res.ok || !json?.recipe) throw new Error(json?.error ?? "Couldn't read that recipe. Try again.");
         return { recipe: json.recipe, unclear: json.unclear ?? [] };
@@ -131,14 +138,13 @@ export function useRecipeActions() {
        */
       async readPhotos(photos: Blob[], note?: string): Promise<{ recipe: DictatedDraft; unclear: string[]; others: string[] }> {
         needOnline();
-        const { data } = await supabase.auth.getSession();
-        const token = data.session?.access_token;
+        const token = await accessToken();
         if (!token) throw new Error("Please sign in again");
         const body = new FormData();
         photos.forEach((p, i) => body.append("image", p, `page-${i + 1}.jpg`));
         body.append("locale", navigator.language || "en-AU");
         if (note?.trim()) body.append("note", note.trim());
-        const res = await fetch("/api/recipes/photo", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body });
+        const res = await postToApi("/api/recipes/photo", { headers: { Authorization: `Bearer ${token}` }, body }, 55_000);
         const json = (await res.json().catch(() => null)) as
           | { recipe?: DictatedDraft; unclear?: string[]; others?: string[]; error?: string }
           | null;
@@ -147,6 +153,29 @@ export function useRecipeActions() {
           throw new Error(json?.error ?? "Couldn't read that photo. Try again.");
         }
         return { recipe: json.recipe, unclear: json.unclear ?? [], others: json.others ?? [] };
+      },
+
+      /**
+       * Turns a recipe into an engineer's card ("Cooking for Engineers" table). The server saves it on the recipe,
+       * so the whole household sees it, also offline. `warning` is set when it couldn't be kept.
+       */
+      async makeCard(recipe: Recipe): Promise<{ card: EngineerCard; warning?: string }> {
+        needOnline();
+        const token = await accessToken();
+        if (!token) throw new Error("Please sign in again");
+        const res = await postToApi(
+          "/api/recipes/card",
+          {
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ recipeId: recipe.id, locale: navigator.language || "en-AU" }),
+          },
+          40_000, // the server gives up on the AI after 25 s
+        );
+        const json = (await res.json().catch(() => null)) as { card?: EngineerCard; warning?: string; error?: string } | null;
+        if (!res.ok || !json?.card) throw new Error(json?.error ?? "Couldn't make the card. Try again.");
+        const card = json.card;
+        set((old) => old.map((r) => (r.id === recipe.id ? { ...r, engineer_card: card } : r)));
+        return { card, warning: json.warning };
       },
 
       /** Saves your own recipe to the household's saved recipes. */

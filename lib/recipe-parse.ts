@@ -2,11 +2,10 @@
 // (app/api/recipes/dictate: what you said; app/api/recipes/photo: a cookbook page or recipe card).
 // Never import this from a client component.
 
-import { NextResponse } from "next/server";
-import { Type, type Schema } from "@google/genai";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { Type, type Schema } from "./gemini";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { RECIPE_TAGS } from "./recipes-core";
-import { userFromToken } from "./server-auth";
+import { oneLine } from "./request-guard";
 import type { DictatedDraft, Item, RecipeIngredient } from "./types";
 
 export const RECIPE_MODEL = process.env.GEMINI_RECIPE_MODEL ?? process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
@@ -51,7 +50,7 @@ export async function kitchenCodes(sb: SupabaseClient) {
   const lines = ((data ?? []) as Pick<Item, "id" | "name" | "unit">[]).map((item, i) => {
     const code = `K${i + 1}`;
     codes.set(code, item);
-    return `${code}: ${item.name}${item.unit ? ` (${item.unit})` : ""}`;
+    return `${code}: ${oneLine(item.name, 120)}${item.unit ? ` (${oneLine(item.unit, 20)})` : ""}`;
   });
   return { codes, lines };
 }
@@ -133,17 +132,4 @@ export function toDraft(r: Record<string, unknown>, codes: Map<string, Pick<Item
     ingredients,
     steps,
   };
-}
-
-/** Signed-in users only. Returns a database client that acts as them (Row Level Security applies). */
-export async function signedIn(req: Request) {
-  const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token) return { error: NextResponse.json({ error: "Please sign in again" }, { status: 401 }) } as const;
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${token}` } },
-  });
-  const user = await userFromToken(token, sb);
-  if (!user) return { error: NextResponse.json({ error: "Please sign in again" }, { status: 401 }) } as const;
-  return { sb, user } as const;
 }

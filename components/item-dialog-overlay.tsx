@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { AnimatePresence, m as motion } from "framer-motion";
+import { useMemo, useState, type FormEvent} from "react";
+import { m as motion } from "framer-motion";
 import { Check, Minus, Plus, Repeat, ShoppingCart, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useInventory, useItems } from "@/lib/inventory";
