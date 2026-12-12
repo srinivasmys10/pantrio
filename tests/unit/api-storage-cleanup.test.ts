@@ -160,3 +160,47 @@ describe("error messages", () => {
     spy.mockRestore();
   });
 });
+
+describe("when Supabase hiccups", () => {
+  it("removes the photos on a second try if the first fails, and never forgets them before they're gone", async () => {
+    let calls = 0;
+    setup({ pages: [paths(2)] });
+    const original = admin.storage.from;
+    admin.storage.from = (bucket: string) => {
+      const real = original(bucket);
+      return { remove: vi.fn(async (p: string[]) => (++calls === 1 ? { data: null, error: { message: "blip" } } : real.remove(p))) };
+    };
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await call();
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ removed: 2 });
+    expect(calls).toBe(2);
+    spy.mockRestore();
+  });
+  it("a failure that persists is still reported (after the second try)", async () => {
+    setup({ pages: [paths(2)], removeError: "storage down" });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await call();
+    expect(r.status).toBe(502);
+    expect(deleted()).toEqual([]);
+    spy.mockRestore();
+  });
+  it("answers 503 (try again) when the sign-in check can't reach Supabase, and removes nothing", async () => {
+    setup();
+    admin.getUser.mockRejectedValue(new TypeError("fetch failed"));
+    const r = await call("POST", "user-token");
+    expect(r.status).toBe(503);
+    expect(removed()).toEqual([]);
+  });
+  it("a crash comes back as JSON", async () => {
+    setup();
+    createClient.mockImplementationOnce(() => {
+      throw new Error("kaboom");
+    });
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await call();
+    expect(r.status).toBe(500);
+    expect((await r.json()).error).toBeTruthy();
+    spy.mockRestore();
+  });
+});

@@ -362,12 +362,6 @@ function subscribeOutbox(cb: () => void) {
   return () => void outboxListeners.delete(cb);
 }
 
-const NO_OPS: Op[] = [];
-
-/** All changes still waiting to sync (stable reference until something changes). */
-export const useOutbox = (uid?: string) =>
-  useSyncExternalStore(subscribeOutbox, () => (uid ? readOps(uid) : NO_OPS), () => NO_OPS);
-
 const NO_PURCHASES: Purchase[] = [];
 const pendingPurchases = new Map<string, { ops: Op[]; rows: Purchase[] }>();
 

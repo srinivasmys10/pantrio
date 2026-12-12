@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-const getUser = vi.fn();
-const createClient = vi.fn((..._args: unknown[]) => ({ auth: { getUser } }));
-vi.mock("@supabase/supabase-js", () => ({ createClient: (...a: unknown[]) => createClient(...a) }));
-
-import { kitchenCodes, signedIn, str, strings, toDraft, writingRules } from "@/lib/recipe-parse";
+import { kitchenCodes, str, strings, toDraft, writingRules } from "@/lib/recipe-parse";
 
 const codes = new Map([["K1", { id: "item-1", name: "Garlic Bulb" }], ["K2", { id: "item-2", name: "Rice" }]]);
 const base = { title: "Garlic Rice", ingredients: [{ name: "Rice" }] };
@@ -135,26 +131,4 @@ describe("writingRules", () => {
     expect(text).toContain("K1: Ail");
   });
   it("says so when the kitchen is empty", () => expect(writingRules("en", [])).toContain("(empty)"));
-});
-
-describe("signedIn", () => {
-  const req = (auth?: string) => new Request("http://x/api", { headers: auth ? { authorization: auth } : {} });
-  it("asks to sign in again with no token", async () => {
-    const r = await signedIn(req());
-    expect((r as { error: Response }).error.status).toBe(401);
-  });
-  it("asks to sign in again when the token isn't valid", async () => {
-    getUser.mockResolvedValueOnce({ data: { user: null } });
-    const r = await signedIn(req("Bearer bad"));
-    expect((r as { error: Response }).error.status).toBe(401);
-  });
-  it("gives back a client that acts as the person, using their own token", async () => {
-    getUser.mockResolvedValueOnce({ data: { user: { id: "u1" } } });
-    const r = await signedIn(req("bearer tok123"));
-    expect((r as { user: { id: string } }).user.id).toBe("u1");
-    expect(getUser).toHaveBeenLastCalledWith("tok123");
-    const opts = createClient.mock.calls.at(-1)![2] as { global: { headers: { Authorization: string } }; auth: { persistSession: boolean } };
-    expect(opts.global.headers.Authorization).toBe("Bearer tok123");
-    expect(opts.auth.persistSession).toBe(false);
-  });
 });

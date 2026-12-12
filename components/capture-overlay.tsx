@@ -1,8 +1,8 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState} from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { AnimatePresence, m as motion } from "framer-motion";
+import { m as motion } from "framer-motion";
 import { Barcode, Camera, ImageUp, Keyboard, LoaderCircle, Mic, PencilLine, Receipt, RotateCcw, ShoppingBasket, X } from "lucide-react";
 import { lookupBarcode, type Product } from "@/lib/barcode";
 import { setPendingReceipt } from "@/lib/capture-handoff";

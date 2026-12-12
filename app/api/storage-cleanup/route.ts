@@ -1,7 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { userFromToken } from "@/lib/server-auth";
+import { retry } from "@/lib/retry";
+import { AuthUnavailable, guarded, userFromToken } from "@/lib/server-auth";
 
 export const runtime = "nodejs"; // node:crypto
 export const maxDuration = 30;
@@ -21,6 +22,24 @@ function fail(message: string, cause: { message: string }, removed: number, stat
   return NextResponse.json({ error: message, removed }, { status });
 }
 
+type Failure = { message: string };
+/** Runs a Supabase call, trying a second time if it fails. Every call here is safe to repeat. Returns the last answer. */
+async function twice<T extends { error: Failure | null }>(call: () => PromiseLike<T>): Promise<T | { data: null; error: Failure }> {
+  let last: T | { data: null; error: Failure } = { data: null, error: { message: "no answer" } };
+  await retry(
+    async () => {
+      try {
+        last = await call();
+      } catch (err) {
+        last = { data: null, error: { message: err instanceof Error ? err.message : String(err) } };
+      }
+      if (last.error) throw last.error;
+    },
+    { tries: 2, baseMs: 300 },
+  ).catch(() => {});
+  return last;
+}
+
 async function handle(req: Request) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -34,22 +53,27 @@ async function handle(req: Request) {
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const cronSecret = process.env.CRON_SECRET;
   if (!(cronSecret && sameSecret(token, cronSecret))) {
-    if (!(await userFromToken(token, admin))) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
+    try {
+      if (!(await userFromToken(token, admin))) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
+    } catch (err) {
+      if (!(err instanceof AuthUnavailable)) throw err;
+      return NextResponse.json({ error: "Couldn't check your sign-in right now. Try again shortly." }, { status: 503 });
+    }
   }
 
   let removed = 0;
   for (let round = 0; round < 10; round++) {
-    const { data: rows, error } = await admin.from("storage_trash").select("path").order("trashed_at").limit(BATCH);
+    const { data: rows, error } = await twice(() => admin.from("storage_trash").select("path").order("trashed_at").limit(BATCH));
     if (error) return fail("Couldn't read the clean-up list", error, removed, 500);
 
     const paths = (rows ?? []).map((r) => r.path as string);
     if (!paths.length) break;
 
     // Files that are already gone are skipped without an error.
-    const { error: removeError } = await admin.storage.from("receipts").remove(paths);
+    const { error: removeError } = await twice(() => admin.storage.from("receipts").remove(paths));
     if (removeError) return fail("Couldn't remove the old photos", removeError, removed, 502);
 
-    const { error: clearError } = await admin.from("storage_trash").delete().in("path", paths);
+    const { error: clearError } = await twice(() => admin.from("storage_trash").delete().in("path", paths));
     if (clearError) return fail("Couldn't update the clean-up list", clearError, removed, 500);
 
     removed += paths.length;
@@ -66,5 +90,5 @@ function sameSecret(a: string, b: string) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-export const GET = handle; // Vercel Cron
-export const POST = handle; // the app
+export const GET = guarded(handle); // Vercel Cron
+export const POST = guarded(handle); // the app

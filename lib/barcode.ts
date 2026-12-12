@@ -3,6 +3,7 @@
  * https://world.openfoodfacts.org/data
  */
 import { foodInfo, guessPlacement } from "./food";
+import { fetchWithTimeout, isTransient, retry } from "./retry";
 import type { StorageLocation } from "./types";
 
 export type Product = {
@@ -41,11 +42,26 @@ const tidyUnit = (q?: string | null) => {
 
 export async function lookupBarcode(code: string, signal?: AbortSignal): Promise<Product | null> {
   const fields = "product_name,product_name_en,generic_name,brands,quantity,image_front_small_url,image_front_url,categories_tags";
-  const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${fields}`, { signal });
-  if (!res.ok) return null;
-  const json = (await res.json()) as { status?: number; product?: Record<string, unknown> };
-  const p = json.product;
-  if (json.status !== 1 || !p) return null;
+  const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${fields}`;
+  // The free service is sometimes slow or briefly down: don't hang, and try once more before giving up.
+  let res: Response;
+  try {
+    res = await retry(
+      async () => {
+        const r = await fetchWithTimeout(url, { signal }, 8_000);
+        if (r.status === 429 || r.status >= 500) throw Object.assign(new Error(`Open Food Facts ${r.status}`), { status: r.status });
+        return r;
+      },
+      { tries: 2, baseMs: 500, shouldRetry: (err) => !signal?.aborted && isTransient(err) },
+    );
+  } catch (err) {
+    if (typeof (err as { status?: unknown }).status === "number") return null; // still failing after a retry: treat as "not found"
+    throw err; // no connection / timed out: the caller decides
+  }
+  if (!res.ok) return null; // 404 = a product they don't have
+  const json = (await res.json().catch(() => null)) as { status?: number; product?: Record<string, unknown> } | null;
+  const p = json?.product;
+  if (json?.status !== 1 || !p) return null;
   const str = (k: string) => (typeof p[k] === "string" && (p[k] as string).trim() ? (p[k] as string).trim() : null);
   const name = (str("product_name_en") ?? str("product_name") ?? str("generic_name"))?.slice(0, 120);
   if (!name) return null;

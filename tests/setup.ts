@@ -57,3 +57,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
+
+// Retries back off for real in production; tests shouldn't wait for it.
+process.env.GEMINI_RETRY_BASE_MS = "0";

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { GoogleGenAI } from "@google/genai";
-import { providerBusy, takeAiQuota } from "@/lib/ai-limits";
-import { RECIPE_MODEL, kitchenCodes, ownRecipeSchema, signedIn, str, strings, toDraft, writingRules } from "@/lib/recipe-parse";
+import { askAi } from "@/lib/ai-call";
+import { RECIPE_MODEL, kitchenCodes, ownRecipeSchema, str, strings, toDraft, writingRules } from "@/lib/recipe-parse";
+import { safeLocale, sniffBlob } from "@/lib/request-guard";
+import { guarded, signedIn } from "@/lib/server-auth";
 
 export const runtime = "nodejs";
 export const maxDuration = 45;
@@ -17,16 +18,16 @@ const MAX_PHOTO_BYTES = 3 * 1024 * 1024; // the app shrinks photos to well under
 const MAX_TOTAL_BYTES = 4 * 1024 * 1024; // hosting platforms cap request bodies around 4.5 MB
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]);
 
-export async function POST(req: Request) {
+export const POST = guarded(async (req: Request) => {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return NextResponse.json({ error: "Server is missing GEMINI_API_KEY" }, { status: 500 });
 
   const auth = await signedIn(req);
-  if ("error" in auth) return auth.error;
+  if (auth.error) return auth.error;
 
   const form = await req.formData().catch(() => null);
   const photos = (form?.getAll("image") ?? []).filter((f): f is File => f instanceof Blob);
-  const locale = str(form?.get("locale"), 35) ?? "en-AU";
+  const locale = safeLocale(form?.get("locale"));
   const note = str(form?.get("note"), 200); // e.g. "the lemon cake, not the scones"
 
   if (!photos.length) return NextResponse.json({ error: "No photo received" }, { status: 400 });
@@ -38,38 +39,30 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "That file isn't a photo. Use a JPEG, PNG or HEIC image." }, { status: 415 });
   }
 
+  // The declared type is only a claim: check each file's own first bytes, and tell the AI what it really is.
+  const kinds = await Promise.all(photos.map(sniffBlob));
+  if (kinds.some((k) => !k)) return NextResponse.json({ error: "That file isn't a photo. Use a JPEG, PNG or HEIC image." }, { status: 415 });
   const images = await Promise.all(
-    photos.map(async (p) => ({ inlineData: { mimeType: p.type || "image/jpeg", data: Buffer.from(await p.arrayBuffer()).toString("base64") } })),
+    photos.map(async (p, i) => ({ inlineData: { mimeType: kinds[i]!, data: Buffer.from(await p.arrayBuffer()).toString("base64") } })),
   );
   const kitchen = await kitchenCodes(auth.sb);
 
-  // Shares the daily allowance with dictation (lib/ai-limits.ts). Checked last, so bad requests don't use it up.
-  const quota = await takeAiQuota(auth.user.id, "dictate");
-  if (!quota.ok) return quota.response;
-
-  let parsed: Record<string, unknown>;
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const res = await ai.models.generateContent({
+  // Shares the daily allowance with dictation. Checked last (inside askAi), so bad requests don't use it up.
+  const ai = await askAi({
+    userId: auth.user.id,
+    kind: "dictate",
+    label: "recipe photo",
+    apiKey,
+    request: {
       model: RECIPE_MODEL,
       contents: [{ role: "user", parts: [...images, { text: buildPrompt(photos.length, note, locale, kitchen.lines) }] }],
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: ownRecipeSchema,
-        temperature: 0.1,
-        ...(RECIPE_MODEL.includes("2.5-flash") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-      },
-    });
-    parsed = JSON.parse(res.text ?? "{}") as Record<string, unknown>;
-  } catch (err) {
-    console.error("recipe photo failed", err);
-    const busy = providerBusy(err);
-    if (busy) await quota.giveBack(); // nothing was read, so it doesn't count
-    return NextResponse.json(
-      { error: busy ? "The recipe helper is busy. Try again in a minute." : "Couldn't read that photo. Try a sharper, well-lit one." },
-      { status: busy ? 503 : 502 },
-    );
-  }
+      config: { responseSchema: ownRecipeSchema, temperature: 0.1 },
+    },
+    timing: { budgetMs: 40_000, attemptMs: 25_000 }, // the route may run for 45 s
+    messages: { busy: "The recipe helper is busy. Try again in a minute.", failed: "Couldn't read that photo. Try a sharper, well-lit one." },
+  });
+  if (ai.response) return ai.response;
+  const parsed = ai.data as Record<string, unknown>;
 
   const unclear = strings(parsed.unclear);
   const others = strings(parsed.others, 6);
@@ -87,7 +80,7 @@ export async function POST(req: Request) {
     );
   }
   return NextResponse.json({ recipe, unclear, others });
-}
+});
 
 function buildPrompt(count: number, note: string | null, locale: string, kitchen: string[]) {
   return `${count === 1 ? "This photo shows a recipe" : `These ${count} photos are pages of ONE recipe, in order`}: a cookbook page, a handwritten card, a magazine cutting or a screenshot. Copy it into a tidy written recipe.

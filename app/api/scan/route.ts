@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { GoogleGenAI, Type, type Schema } from "@google/genai";
-import { createClient } from "@supabase/supabase-js";
-import { providerBusy, takeAiQuota } from "@/lib/ai-limits";
-import { userFromToken } from "@/lib/server-auth";
+import { askAi } from "@/lib/ai-call";
+import { Type, type Schema } from "@/lib/gemini";
+import { sniffBlob } from "@/lib/request-guard";
+import { guarded, signedIn } from "@/lib/server-auth";
 import { orderForLocale, parseReceiptDate, type DateOrder } from "@/lib/receipt-date";
 import { CATEGORIES, LOCATIONS, type ScanResult, type StorageLocation } from "@/lib/types";
 
@@ -59,24 +59,23 @@ Rules:
 - total: the final amount paid.
 If the image is not a receipt, return an empty items array.`;
 
-export async function POST(req: Request) {
+export const POST = guarded(async (req: Request) => {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return NextResponse.json({ error: "Server is missing GEMINI_API_KEY" }, { status: 500 });
 
   // Only signed-in users can use your AI quota.
-  const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-    auth: { persistSession: false },
-  });
-  const user = await userFromToken(token, sb);
-  if (!user) return NextResponse.json({ error: "Please sign in again" }, { status: 401 });
+  const auth = await signedIn(req);
+  if (auth.error) return auth.error;
+  const { user } = auth;
 
   const form = await req.formData().catch(() => null);
   const file = form?.get("image");
   if (!(file instanceof Blob)) return NextResponse.json({ error: "No image received" }, { status: 400 });
   if (file.size > MAX_BYTES) return NextResponse.json({ error: "Image is too large (max 6 MB)" }, { status: 413 });
   if (!IMAGE_TYPES.has(file.type)) return NextResponse.json({ error: "That file isn't a photo" }, { status: 415 }); // before using any allowance
+  // The declared type is only a claim: check the file's own first bytes, and tell the AI what it really is.
+  const mimeType = await sniffBlob(file);
+  if (!mimeType) return NextResponse.json({ error: "That file isn't a photo" }, { status: 415 });
 
   // The phone's local date (the server runs in UTC) and language decide how "05/12" is read.
   const todayField = str(form?.get("today"), 10);
@@ -87,42 +86,23 @@ export async function POST(req: Request) {
   const data = Buffer.from(await file.arrayBuffer()).toString("base64");
 
   // Daily allowance per person (lib/ai-limits.ts). Checked last, so bad requests don't use it up.
-  const quota = await takeAiQuota(user.id, "scan");
-  if (!quota.ok) return quota.response;
-
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const res = await ai.models.generateContent({
+  const ai = await askAi({
+    userId: user.id,
+    kind: "scan",
+    label: "scan",
+    apiKey,
+    request: {
       model: MODEL,
-      contents: [
-        {
-          role: "user",
-          parts: [{ inlineData: { mimeType: file.type, data } }, { text: PROMPT }],
-        },
-      ],
-      config: {
-        responseMimeType: "application/json",
-        responseSchema,
-        temperature: 0.1,
-        // Receipts don't need deep reasoning; turning thinking off makes 2.5 Flash much faster.
-        ...(MODEL.includes("2.5-flash") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-      },
-    });
-    const parsed: unknown = JSON.parse(res.text ?? "{}");
-    return NextResponse.json(sanitize(parsed, today, order));
-  } catch (err) {
-    console.error("scan failed", err);
-    if (providerBusy(err)) {
-      // AI provider overloaded or rate-limited: the app will queue the photo and retry later.
-      await quota.giveBack(); // nothing was read, so it doesn't count toward today's scans
-      return NextResponse.json({ error: "The scanner is busy. Trying again shortly." }, { status: 503 });
-    }
-    return NextResponse.json(
-      { error: "Couldn't read this receipt. Try again with a flatter, well-lit photo." },
-      { status: 502 },
-    );
-  }
-}
+      contents: [{ role: "user", parts: [{ inlineData: { mimeType, data } }, { text: PROMPT }] }],
+      config: { responseSchema, temperature: 0.1 },
+    },
+    timing: { budgetMs: 25_000, attemptMs: 12_000 }, // the route may run for 30 s
+    // When the AI is busy the app queues the photo and tries again later.
+    messages: { busy: "The scanner is busy. Trying again shortly.", failed: "Couldn't read this receipt. Try again with a flatter, well-lit photo." },
+  });
+  if (ai.response) return ai.response;
+  return NextResponse.json(sanitize(ai.data, today, order));
+});
 
 /* Never trust model output blindly: clamp, validate and default everything. */
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);

@@ -309,6 +309,19 @@ describe("planCommand (the on-device rules first, the AI only for what's left)",
     aiReply({ nothing: true });
     expect((await planCommand("ran out of milk and saffron", items)).actions).toHaveLength(1);
   });
+  it("doesn't leave the command bar spinning if the AI stalls: after 20 s it uses what the rules understood", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation((_u: unknown, init: RequestInit) => new Promise((_r, rej) => init.signal!.addEventListener("abort", () => rej(new DOMException("x", "AbortError")))));
+    const pending = planCommand("ran out of milk and saffron", items);
+    await vi.advanceTimersByTimeAsync(19_999);
+    let done = false;
+    void pending.then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(2);
+    expect((await pending).actions).toEqual([{ type: "finished", itemId: milk.id }]);
+    vi.useRealTimers();
+  });
   it("says so when today's smart-command limit is used up, and still does what it can", async () => {
     aiReply({ code: "daily_limit", error: "You've used today's smart commands." }, 429);
     const p = await planCommand("ran out of milk and saffron", items);

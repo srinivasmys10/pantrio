@@ -1,13 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { photoBytes } from "../helpers/images";
 import { bearer, generateContent, geminiSays, giveBack, providerError, resetApiMocks, takeAiQuota } from "../helpers/api-mocks";
 import { fakeSb, type FakeSb } from "../helpers/fake-sb";
 
 let sb: FakeSb;
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => sb }));
-vi.mock("@google/genai", () => ({
-  Type: { OBJECT: "OBJECT", ARRAY: "ARRAY", STRING: "STRING", NUMBER: "NUMBER", BOOLEAN: "BOOLEAN", INTEGER: "INTEGER" },
-  GoogleGenAI: class { models = { generateContent: (...a: unknown[]) => generateContent(...a) }; },
-}));
 vi.mock("@/lib/ai-limits", async (orig) => ({ ...(await orig<typeof import("@/lib/ai-limits")>()), takeAiQuota: (...a: unknown[]) => takeAiQuota(...a) }));
 
 import { POST as dictate } from "@/app/api/recipes/dictate/route";
@@ -155,7 +152,7 @@ describe("dictating a recipe", () => {
   });
 });
 
-const jpeg = (size = 1000, type = "image/jpeg") => new File([new Uint8Array(size).fill(2)], "page.jpg", { type });
+const jpeg = (size = 1000, type = "image/jpeg") => new File([photoBytes(size, type, 2)], "page.jpg", { type });
 const snap = async (files: File[] = [jpeg()], extra: Record<string, string> = {}, headers: Record<string, string> = bearer()) => {
   const form = new FormData();
   for (const f of files) form.append("image", f);
@@ -214,7 +211,7 @@ describe("photographing a recipe", () => {
       await snap([jpeg(3, "image/png"), jpeg(3, "image/webp")]);
       const parts = generateContent.mock.calls.at(-1)![0].contents[0].parts as { inlineData?: { mimeType: string; data: string }; text?: string }[];
       expect(parts.map((p) => p.inlineData?.mimeType ?? "text")).toEqual(["image/png", "image/webp", "text"]);
-      expect(parts[0].inlineData!.data).toBe(Buffer.from([2, 2, 2]).toString("base64"));
+      expect(parts[0].inlineData!.data).toBe(Buffer.from(photoBytes(3, "image/png", 2)).toString("base64"));
       expect(parts[2].text).toMatch(/These 2 photos are pages of ONE recipe/);
     });
     it("says 'this photo' for one page", async () => {

@@ -53,7 +53,7 @@ The full test checklist (every feature, plus security checks) is in **`TESTING.m
 - **Optional: `SUPABASE_JWT_SECRET`** (Supabase -> Project settings -> JWT, the legacy JWT secret). With it, the API routes check sign-in tokens themselves instead of asking Supabase Auth on every AI request. Server-side only, like the service role key.
 - **Keep `SUPABASE_SERVICE_ROLE_KEY` server-side.** Never prefix it with `NEXT_PUBLIC_`. It's only used by `lib/ai-limits.ts` and `app/api/storage-cleanup`.
 - **Set `CRON_SECRET`** on Vercel so the daily photo clean-up can run.
-- **Set `AI_DAILY_LIMIT_ALL_USERS`** to cap your Gemini bill across everyone (anyone can sign up).
+- **`AI_DAILY_LIMIT_ALL_USERS`** caps your Gemini bill across everyone (anyone can sign up). It now defaults to 2,000 calls a day; set a number to change it, or `off` to remove it. See `SECURITY.md` for the full review.
 - In Supabase → Authentication, consider **leaked-password protection** and a **minimum password length** of 8+.
 - Every table has Row Level Security: people only ever see their own household's data. Household changes go through checked database functions, and the AI routes only accept signed-in users.
 

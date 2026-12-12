@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { ChevronRight, CloudOff, LoaderCircle, Receipt, RotateCcw, Trash2 } from "lucide-react";
+import { CloudOff, LoaderCircle, Receipt, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useOnline } from "@/lib/offline";
 import {
@@ -10,7 +9,6 @@ import {
   useReceiptQueue,
   type QueuedReceipt,
 } from "@/lib/receipt-queue";
-import { cn } from "@/lib/utils";
 import { Badge, Button } from "./ui";
 
 const when = (iso: string) =>
@@ -98,35 +96,5 @@ function QueueRow({ r, onReview }: { r: QueuedReceipt; onReview: (id: string) =>
         </button>
       </div>
     </li>
-  );
-}
-
-/** Banner on the Inventory screen when scanned receipts are waiting for your review. */
-export function ReadyReceiptsBanner({ className }: { className?: string }) {
-  const ready = useReceiptQueue().filter((r) => r.status === "ready");
-  if (!ready.length) return null;
-  const items = ready.reduce((n, r) => n + (r.rows?.length ?? 0), 0);
-
-  return (
-    <Link
-      href={`/scan?review=${ready[ready.length - 1].id}`} // oldest first
-      className={cn(
-        "flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 transition hover:shadow-md dark:border-emerald-500/20 dark:bg-emerald-500/10",
-        className,
-      )}
-    >
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-600 text-white">
-        <Receipt className="size-5" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-medium text-emerald-900 dark:text-emerald-200">
-          {ready.length === 1 ? "1 receipt" : `${ready.length} receipts`} ready to review
-        </span>
-        <span className="block text-sm text-emerald-900/70 dark:text-emerald-200/70">
-          {items} item{items === 1 ? "" : "s"} found. Check them and add to your kitchen.
-        </span>
-      </span>
-      <ChevronRight className="size-5 shrink-0 text-emerald-700 dark:text-emerald-300" />
-    </Link>
   );
 }

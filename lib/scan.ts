@@ -1,7 +1,7 @@
 "use client";
 
 import { aliasKey, loadAliases, type Alias } from "./inventory";
-import { supabase } from "./supabase";
+import { accessToken } from "./token";
 import { todayISO } from "./utils";
 import type { ScanResult, ScannedItem, StorageLocation } from "./types";
 
@@ -36,8 +36,7 @@ const TIMEOUT_MS = 45_000;
 export async function scanReceipt(image: Blob, opts: { today?: string } = {}): Promise<ScanResult> {
   if (!navigator.onLine) throw new ScanError("offline", "You're offline");
 
-  const { data } = await supabase.auth.getSession(); // refreshes an expired token when online
-  const token = data.session?.access_token;
+  const token = await accessToken();
   if (!token) throw new ScanError("temporary", "Waiting to sign in again");
 
   const body = new FormData();
