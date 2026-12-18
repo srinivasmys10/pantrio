@@ -53,10 +53,15 @@ export function LoginScreen() {
   return (
     <main className="relative grid min-h-dvh place-items-center overflow-hidden px-4">
       <ThemeToggle className="absolute right-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-10" />
-      <div className="pointer-events-none absolute -top-40 left-1/2 size-[36rem] -translate-x-1/2 rounded-full bg-emerald-400/20 blur-3xl" />
+      <div className="pointer-events-none absolute -top-40 left-1/2 size-[36rem] -translate-x-1/2 rounded-full bg-emerald-400/15 blur-3xl" />
       <div className="relative w-full max-w-sm">
-        <Logo className="justify-center" />
-        <h1 className="mt-8 text-center text-2xl font-semibold tracking-tight">
+        <div className="mb-6 flex justify-center">
+          <span className="inline-flex items-center gap-2 rounded-xl border-2 border-emerald-950 bg-emerald-950 px-4 py-2.5 text-emerald-50 shadow-[4px_4px_0_0_rgba(255,161,51,0.9)]">
+            <Logo className="justify-center" textClassName="text-white" />
+          </span>
+        </div>
+        <div className="rounded-2xl border-2 border-emerald-950/85 bg-white p-6 shadow-[5px_5px_0_0_rgba(6,37,36,0.85)] dark:border-emerald-300/25 dark:bg-zinc-900 dark:shadow-[5px_5px_0_0_rgba(0,0,0,0.5)]">
+        <h1 className="text-center font-display text-3xl font-extrabold leading-[1.02] tracking-[-0.045em]">
           {mode === "signin" ? "Welcome back" : invited ? "Join the household" : "Create your pantry"}
         </h1>
         <p className="mt-2 text-center text-sm text-zinc-600 dark:text-zinc-400">
@@ -79,7 +84,7 @@ export function LoginScreen() {
 
         <form
           onSubmit={submit}
-          className="mt-8 space-y-4 rounded-3xl border border-zinc-200/80 bg-white/80 p-6 shadow-xl shadow-zinc-900/5 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/80"
+          className="mt-6 space-y-4 border-t border-dashed border-zinc-300 pt-6 dark:border-zinc-700"
         >
           {mode === "signup" && (
             <div>
@@ -120,12 +125,13 @@ export function LoginScreen() {
             {mode === "signin" ? "Sign in" : "Create account"}
           </Button>
         </form>
+        </div>
 
         <p className="mt-6 text-center text-sm text-zinc-600 dark:text-zinc-400">
           {mode === "signin" ? "New here?" : "Already have an account?"}{" "}
           <button
             type="button"
-            className="font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+            className="font-bold text-emerald-700 underline decoration-2 underline-offset-2 hover:text-emerald-600 dark:text-emerald-300 dark:hover:text-emerald-200"
             onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
           >
             {mode === "signin" ? "Create an account" : "Sign in"}

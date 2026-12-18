@@ -220,7 +220,7 @@ export function PhotoRecipeSheet({
             onDragLeave={() => setDragging(false)}
             onDrop={onDrop}
             className={cn(
-              "mt-4 rounded-3xl border-2 border-dashed p-6 text-center transition",
+              "mt-4 rounded-2xl border-2 border-dashed p-6 text-center transition",
               dragging ? "border-emerald-500 bg-emerald-50/60 dark:bg-emerald-500/10" : "border-zinc-200 dark:border-zinc-700",
             )}
           >

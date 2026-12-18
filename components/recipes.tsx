@@ -86,7 +86,7 @@ export function RecipeCard({ recipe, kitchen, onOpen }: { recipe: Recipe; kitche
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.16 }}
-      className="group relative flex flex-col rounded-3xl border border-zinc-200/80 bg-white p-4 transition hover:border-zinc-300 hover:shadow-lg dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700"
+      className="group relative flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-4 transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-[3px_3px_0_0_rgba(6,37,36,0.08)] dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700"
     >
       {isOwn(recipe) ? (
         <span
@@ -118,9 +118,9 @@ export function RecipeCard({ recipe, kitchen, onOpen }: { recipe: Recipe; kitche
 
       <button type="button" onClick={onOpen} className="flex flex-1 flex-col text-left outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 rounded-2xl">
         <div className="flex items-start gap-3 pr-10">
-          <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-orange-50 text-3xl dark:bg-orange-500/10">{recipe.emoji ?? "🍳"}</span>
+          <span className="grid size-14 shrink-0 place-items-center rounded-xl border border-amber-200/70 bg-amber-50 text-3xl dark:border-amber-500/20 dark:bg-amber-500/10">{recipe.emoji ?? "🍳"}</span>
           <div className="min-w-0">
-            <h2 className="line-clamp-2 font-semibold leading-snug">{recipe.title}</h2>
+            <h2 className="line-clamp-2 font-display text-lg font-extrabold leading-snug tracking-tight">{recipe.title}</h2>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
               {recipe.minutes && (
                 <span className="inline-flex items-center gap-1">
@@ -238,7 +238,7 @@ export function RecipeSheet({
         initial={{ y: 32, opacity: 0 }}
         animate={{ y: 0, opacity: 1, transition: SHEET_IN }}
         exit={{ y: 32, opacity: 0, transition: SHEET_OUT }}
-        className="relative max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl outline-none sm:max-w-2xl sm:rounded-3xl sm:p-7 dark:bg-zinc-900"
+        className="relative max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-2xl border-t-[3px] border-amber-400 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl outline-none sm:max-w-2xl sm:rounded-2xl sm:border-2 sm:border-emerald-950/80 sm:p-7 dark:bg-zinc-900 dark:sm:border-zinc-700"
       >
         <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-zinc-200 sm:hidden dark:bg-zinc-700" />
 
@@ -248,9 +248,9 @@ export function RecipeSheet({
           <>
 
         <div className="flex items-start gap-4">
-          <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-orange-50 text-4xl dark:bg-orange-500/10">{recipe.emoji ?? "🍳"}</span>
+          <span className="grid size-16 shrink-0 place-items-center rounded-xl border border-amber-200/70 bg-amber-50 text-4xl dark:border-amber-500/20 dark:bg-amber-500/10">{recipe.emoji ?? "🍳"}</span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-xl font-semibold leading-snug tracking-tight">{recipe.title}</h2>
+            <h2 className="font-display text-2xl font-extrabold leading-tight tracking-[-0.035em]">{recipe.title}</h2>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-zinc-500">
               {recipe.minutes && (
                 <span className="inline-flex items-center gap-1">

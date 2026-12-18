@@ -150,9 +150,9 @@ export default function RecipesPage() {
 
   if (isError && !data) {
     return (
-      <Card className="mx-auto mt-8 max-w-md text-center">
-        <div className="text-4xl">🍳</div>
-        <h1 className="mt-3 text-lg font-semibold">Recipe ideas need a database update</h1>
+      <Card className="mx-auto mt-8 max-w-md border-2 border-dashed text-center">
+        <div className="mx-auto grid size-14 place-items-center rounded-xl bg-amber-100 text-3xl dark:bg-amber-400/15">🍳</div>
+        <h1 className="mt-3 font-display text-xl font-extrabold tracking-tight">Recipe ideas need a database update</h1>
         <p className="mt-2 text-sm text-zinc-500">
           Run the latest <code className="rounded bg-zinc-100 px-1 dark:bg-zinc-800">supabase/schema.sql</code> in Supabase&apos;s SQL Editor (safe to re-run), then reload.
         </p>
@@ -164,10 +164,10 @@ export default function RecipesPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3 pt-2 md:pt-0">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight md:text-3xl">
-            <ChefHat className="size-7 text-orange-500" /> {tab === "week" ? "This week's menu" : "Recipe ideas"}
+          <h1 className="font-display text-4xl font-extrabold leading-[0.98] tracking-[-0.045em] md:text-5xl">
+            {tab === "week" ? "This week's menu" : "Recipe ideas"}
           </h1>
-          <p className="mt-1 text-sm text-zinc-500">
+          <p className="mt-1.5 text-sm text-zinc-500">
             {tab === "week"
               ? "What you're cooking each day. Everyone in your household sees the same plan."
               : "Made for the fresh food you bought recently and the staples you still have."}
@@ -376,7 +376,7 @@ function TabBar({ tab, onChange, ideas, saved }: { tab: Tab; onChange: (t: Tab) 
     ["saved", `Saved${saved ? ` (${saved})` : ""}`],
   ];
   return (
-    <div role="tablist" aria-label="Recipes" className="inline-flex max-w-full overflow-x-auto rounded-xl bg-zinc-100 p-1 text-sm font-medium dark:bg-zinc-800">
+    <div role="tablist" aria-label="Recipes" className="flex w-full max-w-md gap-1 rounded-xl border border-zinc-200 bg-zinc-100/80 p-1 text-sm font-bold dark:border-zinc-800 dark:bg-zinc-900">
       {tabs.map(([id, label], i) => (
         <button
           key={id}
@@ -400,8 +400,10 @@ function TabBar({ tab, onChange, ideas, saved }: { tab: Tab; onChange: (t: Tab) 
             e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
           }}
           className={cn(
-            "min-h-10 shrink-0 rounded-lg px-4 py-1.5 transition",
-            tab === id ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100" : "text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300",
+            "min-h-10 flex-1 shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 transition",
+            tab === id
+              ? "bg-emerald-950 text-white shadow-[0_1px_0_0_rgba(6,37,36,0.3)] dark:bg-emerald-300 dark:text-emerald-950"
+              : "text-zinc-600 hover:bg-white hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
           )}
         >
           {label}
@@ -419,7 +421,7 @@ function SkeletonGrid() {
   return (
     <Grid>
       {Array.from({ length: 4 }, (_, i) => (
-        <div key={i} className="h-56 animate-pulse rounded-3xl bg-zinc-200/60 dark:bg-zinc-800/60" />
+        <div key={i} className="h-56 animate-pulse rounded-2xl bg-zinc-200/60 dark:bg-zinc-800/60" />
       ))}
     </Grid>
   );
@@ -438,7 +440,7 @@ function IngredientGroup({
 }) {
   return (
     <div>
-      <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">{title}</p>
+      <p className="text-xs font-bold text-zinc-600 dark:text-zinc-300">{title}</p>
       {chips.length === 0 ? (
         <p className="mt-1.5 text-sm text-zinc-500">{empty}</p>
       ) : (
@@ -447,7 +449,7 @@ function IngredientGroup({
             <span
               key={c.key}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border py-1 pl-2 pr-2.5 text-sm",
+                "inline-flex items-center gap-1.5 rounded-lg border py-1 pl-2 pr-2.5 text-sm",
                 tone === "emerald"
                   ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-100"
                   : "border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-800/60",

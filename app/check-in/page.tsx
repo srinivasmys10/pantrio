@@ -108,8 +108,8 @@ export default function CheckInPage() {
     <div className="mx-auto max-w-md">
       <div className="flex items-center justify-between gap-3 pt-2 md:pt-0">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-            <ListChecks className="size-6 text-sky-600" /> Quick check
+          <h1 className="font-display text-3xl font-extrabold leading-none tracking-[-0.045em]">
+            Quick check
           </h1>
           {!done && cards.length > 0 && (
             <p className="mt-0.5 text-sm text-zinc-500">
@@ -131,14 +131,14 @@ export default function CheckInPage() {
 
       {!done && cards.length > 0 && (
         <div
-          className="mt-3 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
+          className="mt-3 h-1.5 overflow-hidden rounded-md bg-zinc-200 dark:bg-zinc-800"
           role="progressbar"
           aria-label="Quick check progress"
           aria-valuemin={0}
           aria-valuemax={cards.length}
           aria-valuenow={index}
         >
-          <div className="h-full rounded-full bg-sky-500 transition-all" style={{ width: `${(index / cards.length) * 100}%` }} />
+          <div className="h-full rounded-sm bg-emerald-700 transition-all dark:bg-emerald-400" style={{ width: `${(index / cards.length) * 100}%` }} />
         </div>
       )}
 
@@ -153,22 +153,22 @@ export default function CheckInPage() {
       </p>
 
       {deck === null ? (
-        <div className="mt-6 h-[25rem] animate-pulse rounded-3xl bg-zinc-200/60 dark:bg-zinc-800/60" />
+        <div className="mt-6 h-[25rem] animate-pulse rounded-2xl bg-zinc-200/60 dark:bg-zinc-800/60" />
       ) : cards.length === 0 && !answers.length ? (
-        <div className="mt-10 rounded-3xl border border-zinc-200/80 bg-white p-8 text-center dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="text-5xl">🎉</div>
-          <h2 className="mt-3 text-lg font-semibold">Nothing to check right now</h2>
+        <div className="mt-10 rounded-2xl border-2 border-dashed border-zinc-300 bg-white p-8 text-center dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="mx-auto grid size-16 place-items-center rounded-xl bg-amber-100 text-4xl dark:bg-amber-400/15">🎉</div>
+          <h2 className="mt-3 font-display text-xl font-extrabold tracking-tight">Nothing to check right now</h2>
           <p className="mt-1 text-sm text-zinc-500">Pantrio asks here when something might be finished, based on how fast you usually use it.</p>
           <Link href="/kitchen" className={cn(buttonClass("primary"), "mt-6")}>
             Back to kitchen
           </Link>
         </div>
       ) : done ? (
-        <div className="mt-10 rounded-3xl border border-zinc-200/80 bg-white p-8 text-center dark:border-zinc-800 dark:bg-zinc-900">
-          <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">
+        <div className="mt-10 rounded-2xl border-2 border-emerald-950 bg-white p-8 text-center shadow-[4px_4px_0_0_rgba(6,37,36,0.85)] dark:border-emerald-300/25 dark:bg-zinc-900 dark:shadow-[4px_4px_0_0_rgba(0,0,0,0.5)]">
+          <span className="mx-auto grid size-16 place-items-center rounded-xl bg-emerald-700 text-white dark:bg-emerald-500">
             <Check className="size-8" strokeWidth={2.5} />
           </span>
-          <h2 className="mt-4 text-lg font-semibold">All done, thanks!</h2>
+          <h2 className="mt-4 font-display text-2xl font-extrabold tracking-tight">All done, thanks!</h2>
           <p className="mt-1 text-sm text-zinc-500">
             {[haveCount && `${haveCount} still at home`, finishedCount && `${finishedCount} finished`].filter(Boolean).join(" · ") || "Nothing changed"}
           </p>
@@ -191,7 +191,7 @@ export default function CheckInPage() {
         <>
           <div className="relative mt-6 h-[25rem]">
             {next && (
-              <div className="absolute inset-0 translate-y-3 scale-[0.95] rounded-3xl border border-zinc-200/80 bg-white opacity-70 shadow-md dark:border-zinc-800 dark:bg-zinc-900" />
+              <div className="absolute inset-0 translate-y-3 scale-[0.95] rounded-2xl border border-zinc-200/80 bg-white opacity-70 shadow-md dark:border-zinc-800 dark:bg-zinc-900" />
             )}
             <AnimatePresence initial={false} custom={dir}>
               {current && <SwipeCard key={current.id} item={current} dir={dir} onAnswer={answer} />}
@@ -246,30 +246,30 @@ function SwipeCard({ item, dir, onAnswer }: { item: Item; dir: number; onAnswer:
       initial="enter"
       animate="center"
       exit="exit"
-      className="absolute inset-0 flex cursor-grab touch-pan-y select-none flex-col rounded-3xl border border-zinc-200/80 bg-white p-6 shadow-xl active:cursor-grabbing dark:border-zinc-800 dark:bg-zinc-900"
+      className="absolute inset-0 flex cursor-grab touch-pan-y select-none flex-col rounded-2xl border-2 border-emerald-950/80 bg-white p-6 shadow-[5px_5px_0_0_rgba(6,37,36,0.12)] active:cursor-grabbing dark:border-zinc-700 dark:bg-zinc-900 dark:shadow-[5px_5px_0_0_rgba(0,0,0,0.4)]"
     >
       <motion.span
         style={{ opacity: finishedOpacity }}
-        className="pointer-events-none absolute left-5 top-5 -rotate-12 rounded-lg border-2 border-rose-700 px-2 py-0.5 text-sm font-bold uppercase tracking-wider text-rose-700 dark:border-rose-400 dark:text-rose-400"
+        className="pointer-events-none absolute left-5 top-5 -rotate-12 rounded-lg border-2 border-rose-700 px-2 py-0.5 text-sm font-bold text-rose-700 dark:border-rose-400 dark:text-rose-400"
       >
         Finished
       </motion.span>
       <motion.span
         style={{ opacity: haveOpacity }}
-        className="pointer-events-none absolute right-5 top-5 rotate-12 rounded-lg border-2 border-emerald-700 px-2 py-0.5 text-sm font-bold uppercase tracking-wider text-emerald-700 dark:border-emerald-400 dark:text-emerald-400"
+        className="pointer-events-none absolute right-5 top-5 rotate-12 rounded-lg border-2 border-emerald-700 px-2 py-0.5 text-sm font-bold text-emerald-700 dark:border-emerald-400 dark:text-emerald-400"
       >
         Still have
       </motion.span>
 
       <div className="flex flex-1 flex-col items-center justify-center text-center">
-        <span className="grid size-24 place-items-center rounded-3xl bg-zinc-100 text-6xl dark:bg-zinc-800">{emojiFor(item.name, item.category)}</span>
-        <h2 className="mt-5 text-2xl font-semibold tracking-tight">{item.name}</h2>
+        <span className="grid size-24 place-items-center rounded-2xl border border-zinc-200 bg-zinc-50 text-6xl dark:border-zinc-700 dark:bg-zinc-800">{emojiFor(item.name, item.category)}</span>
+        <h2 className="mt-5 font-display text-3xl font-extrabold leading-none tracking-[-0.04em]">{item.name}</h2>
         <div className="mt-2 flex flex-wrap justify-center gap-1.5">
           <Badge>{LOCATION_LABEL[item.location]}</Badge>
           {item.unit && !isStaple && <Badge>{item.unit}</Badge>}
           {isStaple && stock.level !== null && <Badge tone="amber">{stock.estimated ? "About " : ""}{levelLabel(stock.level).toLowerCase()}</Badge>}
         </div>
-        <p className="mt-5 text-lg font-medium">{QUESTION[isStaple && reason !== "stale" ? "level" : reason]}</p>
+        <p className="mt-5 text-lg font-bold">{QUESTION[isStaple && reason !== "stale" ? "level" : reason]}</p>
         {stock.reason && <p className="mt-1 text-sm text-zinc-500">{stock.reason}</p>}
       </div>
 
@@ -297,8 +297,8 @@ function RoundButton({
   children: ReactNode;
 }) {
   const tones = {
-    rose: "text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10",
-    emerald: "text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-500/10",
+    rose: "border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:text-rose-300 dark:hover:bg-rose-500/10",
+    emerald: "border-emerald-800 bg-emerald-700 text-white hover:bg-emerald-600 dark:border-emerald-400 dark:bg-emerald-500 dark:text-emerald-950",
     zinc: "text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800",
   };
   return (
@@ -308,14 +308,14 @@ function RoundButton({
         aria-label={label}
         onClick={onClick}
         className={cn(
-          "grid place-items-center rounded-full border border-zinc-200 bg-white shadow-md transition active:scale-90 dark:border-zinc-800 dark:bg-zinc-900",
+          "grid place-items-center rounded-full border-2 bg-white shadow-[0_2px_0_0_rgba(6,37,36,0.15)] transition active:translate-y-px dark:border-zinc-700 dark:bg-zinc-900",
           small ? "size-12" : "size-16",
           tones[tone],
         )}
       >
         {children}
       </button>
-      <span className="text-xs font-medium text-zinc-500">{label}</span>
+      <span className="text-xs font-bold text-zinc-500">{label}</span>
     </div>
   );
 }

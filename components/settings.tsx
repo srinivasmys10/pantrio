@@ -26,13 +26,14 @@ export function SettingsSection({
 }) {
   return (
     <section id={id} aria-labelledby={`settings-${slug(title)}`} className="scroll-mt-20 md:scroll-mt-8">
-      <div className="mb-2 px-1">
-        <h2 id={`settings-${slug(title)}`} className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-zinc-500">
-          {Icon && <Icon className="size-4" aria-hidden />} {title}
+      <div className="mb-2 flex items-center gap-3 px-1">
+        <h2 id={`settings-${slug(title)}`} className="flex shrink-0 items-center gap-2 font-display text-lg font-extrabold tracking-tight">
+          {Icon && <Icon className="size-4 text-emerald-700 dark:text-emerald-300" aria-hidden />} {title}
         </h2>
-        {description && <p className="mt-0.5 text-sm text-zinc-500">{description}</p>}
+        <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" aria-hidden />
       </div>
-      {bare ? children : <Card className="divide-y divide-zinc-200/70 p-0 dark:divide-zinc-800">{children}</Card>}
+      {description && <p className="mb-2 px-1 text-sm text-zinc-500">{description}</p>}
+      {bare ? children : <Card className="divide-y divide-zinc-200/80 p-0 dark:divide-zinc-800">{children}</Card>}
     </section>
   );
 }
@@ -57,7 +58,7 @@ export function SettingRow({
   if (stacked) {
     return (
       <div className={cn("p-4 sm:p-5", className)}>
-        <p className="font-semibold">{label}</p>
+        <p className="font-bold">{label}</p>
         {hint && <div className="mt-0.5 text-sm text-zinc-500">{hint}</div>}
         <div className="mt-4">{children}</div>
       </div>
@@ -66,7 +67,7 @@ export function SettingRow({
   return (
     <div className={cn("flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5", className)}>
       <div className="min-w-0 flex-1">
-        <p className="font-semibold">{label}</p>
+        <p className="font-bold">{label}</p>
         {hint && <div className="mt-0.5 text-sm text-zinc-500">{hint}</div>}
       </div>
       <div className="shrink-0">{children}</div>
@@ -91,7 +92,7 @@ export function Segmented<T extends string>({
   className?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn("inline-flex rounded-xl bg-zinc-100 p-1 dark:bg-zinc-900", className)}>
+    <div role="radiogroup" aria-label={label} className={cn("inline-flex rounded-xl border border-zinc-200 bg-zinc-100/80 p-1 dark:border-zinc-800 dark:bg-zinc-950", className)}>
       {options.map(({ value: v, label: text, icon: Icon }, i) => {
         const active = v === value;
         return (
@@ -113,8 +114,10 @@ export function Segmented<T extends string>({
               e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
             }}
             className={cn(
-              "flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition",
-              active ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-700 dark:text-zinc-50" : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200",
+              "flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-bold transition",
+              active
+                ? "bg-emerald-950 text-white shadow-[0_1px_0_0_rgba(6,37,36,0.3)] dark:bg-emerald-300 dark:text-emerald-950"
+                : "text-zinc-600 hover:bg-white hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
             )}
           >
             {Icon && <Icon className="size-4" aria-hidden />}

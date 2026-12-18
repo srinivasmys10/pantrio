@@ -14,7 +14,7 @@ const OPTIONS: { value: ThemePref; label: string; icon: LucideIcon }[] = [
 export function ThemeSwitch({ compact = false, className }: { compact?: boolean; className?: string }) {
   const { pref } = useTheme();
   return (
-    <div role="group" aria-label="Appearance" className={cn("inline-flex rounded-xl bg-zinc-100 p-1 dark:bg-zinc-900", className)}>
+    <div role="group" aria-label="Appearance" className={cn("inline-flex rounded-xl border border-zinc-200 bg-zinc-100/80 p-1 dark:border-zinc-800 dark:bg-zinc-950", className)}>
       {OPTIONS.map(({ value, label, icon: Icon }) => {
         const active = pref === value;
         return (
@@ -26,10 +26,10 @@ export function ThemeSwitch({ compact = false, className }: { compact?: boolean;
             title={compact ? (value === "system" ? "Auto: match this device" : `${label} mode`) : undefined}
             onClick={() => setThemePref(value)}
             className={cn(
-              "flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition",
+              "flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-bold transition",
               active
-                ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-700 dark:text-zinc-50"
-                : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200",
+                ? "bg-emerald-950 text-white shadow-[0_1px_0_0_rgba(6,37,36,0.3)] dark:bg-emerald-300 dark:text-emerald-950"
+                : "text-zinc-600 hover:bg-white hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
             )}
           >
             <Icon className="size-4" aria-hidden />
@@ -52,7 +52,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       aria-label={`Switch to ${next} mode`}
       title={`Switch to ${next} mode`}
       className={cn(
-        "grid size-11 place-items-center rounded-full text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900",
+        "grid size-11 place-items-center rounded-xl border border-zinc-200 bg-white text-zinc-600 transition hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300",
         className,
       )}
     >

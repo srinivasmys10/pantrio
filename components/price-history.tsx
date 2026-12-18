@@ -86,7 +86,7 @@ function Tile({ label, value, sub, change, good }: { label: string; value: strin
   const down = change !== null && change !== undefined && change < -0.005;
   return (
     <div className={cn("rounded-xl border p-2.5", good ? "border-emerald-200 bg-emerald-50/60 dark:border-emerald-500/20 dark:bg-emerald-500/5" : "border-zinc-200 dark:border-zinc-800")}>
-      <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">{label}</p>
+      <p className="text-[11px] font-bold text-zinc-600">{label}</p>
       <p className="mt-0.5 flex items-center gap-1 text-base font-semibold tabular-nums">
         {value}
         {(up || down) && (

@@ -236,7 +236,7 @@ export function HouseholdSettings() {
 
       {/* Invite */}
       <Card>
-        <h2 className="flex items-center gap-2 font-semibold">
+        <h2 className="flex items-center gap-2 font-display text-lg font-extrabold tracking-tight">
           <Users className="size-4 text-zinc-500" /> Invite someone
         </h2>
         <p className="mt-1 text-sm text-zinc-500">
@@ -340,8 +340,8 @@ function SetupNeeded({ onRetry, retrying }: { onRetry: () => void; retrying: boo
 function PageSkeleton() {
   return (
     <div className="space-y-4">
-      <div className="h-48 animate-pulse rounded-3xl bg-zinc-200/60 dark:bg-zinc-800/60" />
-      <div className="h-36 animate-pulse rounded-3xl bg-zinc-200/60 dark:bg-zinc-800/60" />
+      <div className="h-48 animate-pulse rounded-2xl bg-zinc-200/60 dark:bg-zinc-800/60" />
+      <div className="h-36 animate-pulse rounded-2xl bg-zinc-200/60 dark:bg-zinc-800/60" />
     </div>
   );
 }

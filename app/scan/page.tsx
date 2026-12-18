@@ -256,8 +256,8 @@ function ScanScreen() {
       <AnimatePresence mode="wait">
         {stage === "pick" && (
           <motion.div key="pick" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-            <h1 className="pt-2 text-2xl font-semibold tracking-tight md:pt-0 md:text-3xl">Scan a receipt</h1>
-            <p className="mt-1 text-sm text-zinc-500">Snap or upload a receipt. We&apos;ll pull out every item so you can check it before adding.</p>
+            <h1 className="pt-2 font-display text-4xl font-extrabold leading-[0.98] tracking-[-0.045em] md:pt-0 md:text-5xl">Scan a receipt</h1>
+            <p className="mt-1.5 text-sm text-zinc-500">Snap or upload a receipt. We&apos;ll pull out every item so you can check it before adding.</p>
 
             {!online && (
               <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-500/20 dark:bg-amber-500/10">
@@ -287,14 +287,14 @@ function ScanScreen() {
                 void handleFile({ target: { files: e.dataTransfer.files } });
               }}
               className={cn(
-                "mt-6 flex flex-col items-center rounded-3xl border-2 border-dashed bg-white px-6 py-12 text-center transition dark:bg-zinc-900",
-                dragging ? "border-emerald-500 bg-emerald-50/50 dark:bg-emerald-500/5" : "border-zinc-300 dark:border-zinc-700",
+                "mt-6 flex flex-col items-center rounded-2xl border-2 border-dashed bg-white px-6 py-12 text-center shadow-[4px_4px_0_0_rgba(6,37,36,0.06)] transition dark:bg-zinc-900 dark:shadow-[4px_4px_0_0_rgba(0,0,0,0.3)]",
+                dragging ? "border-emerald-600 bg-emerald-50/50 dark:border-emerald-400 dark:bg-emerald-500/5" : "border-zinc-300 dark:border-zinc-700",
               )}
             >
-              <span className="grid size-16 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">
-                <Receipt className="size-8" />
+              <span className="grid size-16 place-items-center rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
+                <Receipt className="size-8" aria-hidden />
               </span>
-              <p className="mt-4 font-medium">{online ? "Take a photo of your receipt" : "Take a photo now, scan it later"}</p>
+              <p className="mt-4 font-display text-lg font-extrabold tracking-tight">{online ? "Take a photo of your receipt" : "Take a photo now, scan it later"}</p>
               <p className="mt-1 hidden text-sm text-zinc-500 md:block">…or drag an image here</p>
               <div className="mt-6 flex w-full max-w-xs flex-col gap-2 sm:max-w-none sm:flex-row sm:justify-center">
                 <Button size="lg" onClick={() => cameraRef.current?.click()}>
@@ -323,7 +323,7 @@ function ScanScreen() {
 
         {stage === "reading" && preview && (
           <motion.div key="reading" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="mx-auto max-w-sm pt-6">
-            <div className="relative overflow-hidden rounded-3xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="relative overflow-hidden rounded-2xl border-2 border-emerald-950/80 bg-white shadow-[5px_5px_0_0_rgba(6,37,36,0.15)] dark:border-zinc-700 dark:bg-zinc-900">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={preview} alt="Your receipt" className="max-h-[60dvh] w-full object-contain" />
               <motion.div
@@ -347,7 +347,7 @@ function ScanScreen() {
                 <img src={preview} alt="" className="h-20 w-16 shrink-0 rounded-xl border border-zinc-200 object-cover dark:border-zinc-800" />
               )}
               <div className="min-w-0 flex-1">
-                <h1 className="text-2xl font-semibold tracking-tight">Check your items</h1>
+                <h1 className="font-display text-3xl font-extrabold leading-none tracking-[-0.04em]">Check your items</h1>
                 <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-500">
                   <label className="flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white py-1 pl-2.5 pr-3 focus-within:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900">
                     <Store className="size-3.5 shrink-0 text-zinc-500" />

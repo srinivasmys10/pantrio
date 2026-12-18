@@ -39,13 +39,13 @@ export function TodayMenu({ className }: { className?: string }) {
     <Link
       href="/recipes?tab=week"
       className={cn(
-        "flex w-full items-center gap-3 rounded-3xl border border-zinc-200/80 bg-white p-4 transition hover:border-zinc-300 hover:shadow-md md:p-5 dark:border-zinc-800 dark:bg-zinc-900",
+        "flex w-full items-center gap-3 rounded-2xl border border-zinc-200/90 bg-white p-4 transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-[3px_3px_0_0_rgba(6,37,36,0.08)] md:p-5 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700",
         className,
       )}
     >
-      <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-orange-50 text-2xl dark:bg-orange-500/10">{list[0]?.emoji ?? "🗓️"}</span>
+      <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-orange-50 text-2xl dark:bg-orange-500/10">{list[0]?.emoji ?? "🗓️"}</span>
       <span className="min-w-0 flex-1">
-        <span className="block text-xs font-bold uppercase tracking-wide text-zinc-500">On the menu today</span>
+        <span className="block text-[11px] font-bold tracking-wide text-zinc-500">On the menu today</span>
         {list.length ? (
           <>
             {list.slice(0, 3).map((e) => {

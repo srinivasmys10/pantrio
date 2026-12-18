@@ -156,7 +156,7 @@ export function CommandBar({ initial, onClose }: { initial: string; onClose: () 
         exit={{ opacity: 0, y: -8 }}
         transition={{ duration: 0.12 }}
         className={cn(
-          "fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[71] mx-auto max-w-xl overflow-hidden rounded-3xl bg-white shadow-2xl outline-none dark:bg-zinc-900 md:top-20",
+          "fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[71] mx-auto max-w-xl overflow-hidden rounded-2xl border-2 border-emerald-950/80 bg-white shadow-2xl outline-none dark:border-zinc-700 dark:bg-zinc-900 md:top-20",
           !present && "pointer-events-none",
         )}
       >

@@ -147,7 +147,7 @@ export function WeekPlan() {
 
   const weekTitle = (align: "start" | "center") => (
     <div className={cn("min-w-[8.5rem] px-1", align === "center" ? "text-center" : "text-left")}>
-      <p className="text-xs font-bold uppercase tracking-wide text-zinc-500">{weekName(start, today, pref)}</p>
+      <p className="text-xs font-bold text-zinc-600">{weekName(start, today, pref)}</p>
       <p className="font-display text-lg font-bold leading-tight">{weekLabel(start)}</p>
     </div>
   );
@@ -231,7 +231,7 @@ export function WeekPlan() {
     return (
       <Card className="mx-auto max-w-md text-center">
         <div className="text-4xl">🗓️</div>
-        <h2 className="mt-3 text-lg font-semibold">The weekly menu needs a database update</h2>
+        <h2 className="mt-3 font-display text-xl font-extrabold tracking-tight">The weekly menu needs a database update</h2>
         <p className="mt-2 text-sm text-zinc-500">
           Run the latest <code className="rounded bg-zinc-100 px-1 dark:bg-zinc-800">supabase/schema.sql</code> in Supabase&apos;s SQL Editor (safe to
           re-run), then reload.
@@ -257,7 +257,7 @@ export function WeekPlan() {
               <CalendarDays className="size-5" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-xs font-bold uppercase tracking-wide text-zinc-500">{weekName(start, today, pref)}</span>
+              <span className="block text-xs font-bold text-zinc-600">{weekName(start, today, pref)}</span>
               <span className="block truncate font-display text-lg font-bold leading-tight">{weekLabel(start)}</span>
             </span>
             <span className="shrink-0 text-sm font-semibold text-emerald-700 dark:text-emerald-400">{calOpen ? "Close" : "Change"}</span>
@@ -306,7 +306,7 @@ export function WeekPlan() {
       <div className="space-y-2">
         {days.map((day) =>
           isPending && !data ? (
-            <div key={day} className="h-24 animate-pulse rounded-3xl bg-zinc-200/60 dark:bg-zinc-800/60" />
+            <div key={day} className="h-24 animate-pulse rounded-2xl bg-zinc-200/60 dark:bg-zinc-800/60" />
           ) : (
             <DayRow
               key={day}
@@ -415,13 +415,13 @@ function DayRow({
       ref={rowRef}
       aria-label={long}
       className={cn(
-        "rounded-3xl border bg-white p-3 sm:flex sm:gap-4 sm:p-4 dark:bg-zinc-900",
-        isToday ? "border-emerald-500/70 ring-2 ring-emerald-500/15" : "border-zinc-200/80 dark:border-zinc-800",
+        "rounded-2xl border bg-white p-3 sm:flex sm:gap-4 sm:p-4 dark:bg-zinc-900",
+        isToday ? "border-emerald-700/70 shadow-[3px_3px_0_0_rgba(19,92,89,0.16)] dark:border-emerald-500/60 dark:shadow-none" : "border-zinc-200/90 dark:border-zinc-800",
       )}
     >
       <div className="flex items-center gap-2 sm:w-20 sm:shrink-0 sm:flex-col sm:items-start sm:gap-1">
-        <p className={cn("text-sm font-bold uppercase tracking-wide", isToday ? "text-emerald-700 dark:text-emerald-400" : "text-zinc-500")}>{weekday}</p>
-        <p className={cn("font-display text-xl font-bold leading-none sm:text-2xl", past && "text-zinc-500")}>{date}</p>
+        <p className={cn("text-[11px] font-bold tracking-wide", isToday ? "text-emerald-700 dark:text-emerald-400" : "text-zinc-500")}>{weekday}</p>
+        <p className={cn("font-display text-2xl font-extrabold leading-none tracking-tight", past && "text-zinc-500")}>{date}</p>
         {isToday && <Badge tone="emerald">Today</Badge>}
       </div>
 
@@ -743,7 +743,7 @@ function AddDishSheet({
 
               {other === "leftovers" ? (
                 <div>
-                  <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-zinc-500">Leftovers of (optional)</p>
+                  <p className="mb-1.5 text-xs font-bold text-zinc-600">Leftovers of (optional)</p>
                   {sources.length === 0 ? (
                     <p className="text-sm text-zinc-500">Nothing planned earlier this week, so it&apos;ll just say “Leftovers”.</p>
                   ) : (
@@ -1164,7 +1164,7 @@ function ShopWeekSheet({ shop, fromDay, onClose }: { shop: WeekShopping; fromDay
 
             {onList.length > 0 && (
               <div className="mt-4">
-                <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">Already on your list</p>
+                <p className="text-xs font-bold text-zinc-600">Already on your list</p>
                 <p className="mt-1 text-sm text-zinc-500">{onList.map((l) => l.name).join(", ")}</p>
               </div>
             )}
@@ -1350,7 +1350,7 @@ function FillDaysSheet({ days, members, onClose }: { days: string[]; members: Me
         </p>
 
         <div className="mt-4">
-          <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-zinc-500">Days</p>
+          <p className="mb-1.5 text-xs font-bold text-zinc-600">Days</p>
           <div className="flex flex-wrap gap-2">
             {days.map((d) => {
               const on = chosen.includes(d);
@@ -1378,7 +1378,7 @@ function FillDaysSheet({ days, members, onClose }: { days: string[]; members: Me
         </div>
 
         <div className="mt-4">
-          <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-zinc-500">Ideas should be</p>
+          <p className="mb-1.5 text-xs font-bold text-zinc-600">Ideas should be</p>
           <div className="flex flex-wrap gap-2">
             {PREF_CHIPS.map((c) => (
               <button
@@ -1436,7 +1436,7 @@ function CookPicker({ members, value, onChange }: { members: Member[]; value: st
   const options = [{ id: null as string | null, member: null, label: "Not decided" }, ...people];
   return (
     <div>
-      <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-zinc-500">Who&apos;s cooking</p>
+      <p className="mb-1.5 text-xs font-bold text-zinc-600">Who&apos;s cooking</p>
       <div role="radiogroup" aria-label="Who's cooking" className="flex flex-wrap gap-2">
         {options.map((o, i) => {
           const on = value === o.id;
@@ -1483,7 +1483,7 @@ function MealPicker({ value, onChange }: { value: Meal[]; onChange: (m: Meal[]) 
   const isDefault = value.join() === DEFAULT_MEALS.join();
   return (
     <div>
-      <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-zinc-500">Meal</p>
+      <p className="mb-1.5 text-xs font-bold text-zinc-600">Meal</p>
       <div role="group" aria-label="Meal" className="flex flex-wrap gap-2">
         {MEALS.map((m) => {
           const on = value.includes(m);
@@ -1518,7 +1518,7 @@ function DayPicker({ days, value, onChange }: { days: string[]; value: string; o
   const today = todayISO();
   return (
     <div>
-      <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-zinc-500">Day</p>
+      <p className="mb-1.5 text-xs font-bold text-zinc-600">Day</p>
       <div role="group" aria-label="Day" className="grid grid-cols-7 gap-1">
         {days.map((d) => {
           const p = dayParts(d);
