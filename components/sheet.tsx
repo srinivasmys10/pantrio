@@ -160,7 +160,7 @@ export function Sheet({
         initial={{ y: 32, opacity: 0 }}
         animate={{ y: 0, opacity: 1, transition: SHEET_IN }}
         exit={{ y: 32, opacity: 0, transition: SHEET_OUT }}
-        className={cn("relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl outline-none sm:max-w-lg sm:rounded-3xl dark:bg-zinc-900", className)}
+        className={cn("relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t-[3px] border-amber-400 bg-white shadow-2xl outline-none sm:max-w-lg sm:rounded-2xl sm:border-2 sm:border-emerald-950/80 dark:border-amber-400/80 dark:bg-zinc-900 dark:sm:border-zinc-700", className)}
       >
         {children}
       </motion.div>
@@ -172,7 +172,7 @@ export function Sheet({
 export function SheetHeader({ title, onClose, children }: { title: ReactNode; onClose: () => void; children?: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-4 sm:px-6 sm:pt-5">
-      <h2 className="min-w-0 truncate text-lg font-semibold">{title}</h2>
+      <h2 className="min-w-0 truncate font-display text-xl font-extrabold tracking-tight">{title}</h2>
       <div className="flex shrink-0 items-center gap-1">
         {children}
         <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}>

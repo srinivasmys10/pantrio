@@ -119,10 +119,10 @@ export default function StorePage() {
   }
 
   return (
-    <main className="min-h-dvh bg-zinc-900 text-white">
+    <main className="min-h-dvh bg-emerald-950 text-emerald-50">
       <div className="mx-auto max-w-4xl px-4 pb-16 pt-[max(1rem,env(safe-area-inset-top))] md:px-8">
         <div className="flex items-center justify-between gap-2">
-          <Link href="/shopping" className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-white/25 px-3 text-sm font-bold transition hover:bg-white/10">
+          <Link href="/shopping" className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-emerald-100/25 px-3 text-sm font-bold transition hover:bg-white/10">
             <X className="size-4" aria-hidden /> Exit
           </Link>
           <span className={cn("inline-flex items-center gap-1.5 text-xs font-semibold", awake ? "text-white/75" : "text-white/60")}>
@@ -130,23 +130,23 @@ export default function StorePage() {
           </span>
         </div>
 
-        <h1 className="mt-5 text-4xl font-bold">At the shop</h1>
+        <h1 className="mt-6 font-display text-4xl font-extrabold leading-none tracking-[-0.045em] sm:text-5xl">At the shop</h1>
         <p className="mt-1 text-white/75">
           {done} of {list.length} in your trolley{estimate > 0 ? ` · about ${formatMoney(estimate)} to go` : ""}
         </p>
         <div
-          className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/15"
+          className="mt-4 h-2 overflow-hidden rounded-md bg-white/15"
           role="progressbar"
           aria-label="Shopping progress"
           aria-valuemin={0}
           aria-valuemax={list.length}
           aria-valuenow={done}
         >
-          <div className="h-full rounded-full bg-emerald-300 transition-all duration-300" style={{ width: `${list.length ? (done / list.length) * 100 : 0}%` }} />
+          <div className="h-full rounded-sm bg-amber-300 transition-all duration-300" style={{ width: `${list.length ? (done / list.length) * 100 : 0}%` }} />
         </div>
 
-        <label className="mt-5 flex h-16 items-center gap-3 rounded-2xl bg-white px-4 text-zinc-900">
-          <Search className="size-6 shrink-0 text-zinc-600" aria-hidden />
+        <label className="mt-5 flex h-16 items-center gap-3 rounded-2xl bg-white px-4 text-emerald-950 shadow-[0_3px_0_0_rgba(0,0,0,0.35)]">
+          <Search className="size-6 shrink-0 text-emerald-700" aria-hidden />
           <span className="sr-only">Check whether you have something, or search your list</span>
           <input
             value={q}
@@ -158,7 +158,7 @@ export default function StorePage() {
             className="min-w-0 flex-1 bg-transparent text-xl font-bold outline-none placeholder:font-semibold placeholder:text-zinc-600 focus-visible:outline-none"
           />
           {q && (
-            <button type="button" aria-label="Clear search" onClick={() => setQ("")} className="grid size-10 place-items-center rounded-full text-zinc-600">
+            <button type="button" aria-label="Clear search" onClick={() => setQ("")} className="grid size-10 place-items-center rounded-lg text-emerald-800">
               <X className="size-5" aria-hidden />
             </button>
           )}
@@ -174,9 +174,10 @@ export default function StorePage() {
           <div className="mt-6 gap-8 md:columns-2">
             {groups.map(({ aisle, rows }) => (
               <section key={aisle} className="mb-6 break-inside-avoid">
-                <h2 className="mb-2 flex justify-between px-1 font-sans text-xs font-extrabold uppercase tracking-[0.08em] text-white/55">
+                <h2 className="mb-2 flex items-center justify-between gap-2 px-1 font-display text-sm font-extrabold tracking-tight text-amber-300">
                   <span>{aisle}</span>
-                  <span>{rows.filter((r) => !r.checked).length || "✓"}</span>
+                  <span className="h-px flex-1 bg-emerald-100/20" aria-hidden />
+                  <span className="rounded-md bg-emerald-100/10 px-1.5 py-0.5 text-xs font-bold tabular-nums text-emerald-100">{rows.filter((r) => !r.checked).length || "✓"}</span>
                 </h2>
                 <ul className="space-y-1.5">
                   {rows.map((e) => {
@@ -188,9 +189,14 @@ export default function StorePage() {
                           role="checkbox"
                           aria-checked={e.checked}
                           onClick={() => tick(e)}
-                          className="flex w-full items-center gap-3.5 rounded-2xl bg-white/[0.07] p-3.5 text-left transition active:scale-[0.99]"
+                          className={cn(
+                            "flex w-full items-center gap-3.5 rounded-xl border p-3.5 text-left transition active:scale-[0.99]",
+                            e.checked
+                              ? "border-emerald-100/10 bg-white/[0.03] text-emerald-100/60"
+                              : "border-emerald-100/10 bg-white/[0.07] hover:border-amber-300/40 hover:bg-white/[0.1]",
+                          )}
                         >
-                          <span className={cn("grid size-8 shrink-0 place-items-center rounded-full border-[2.5px] transition", e.checked ? "border-emerald-300 bg-emerald-300 text-zinc-900" : "border-white/45")}>
+                          <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg border-2 transition", e.checked ? "border-amber-300 bg-amber-300 text-emerald-950" : "border-emerald-100/45")}>
                             {e.checked && <Check className="size-5" strokeWidth={3} />}
                           </span>
                           <FoodDisc name={e.name} category={it?.category} image={it?.image_url} size={38} />
@@ -232,19 +238,19 @@ export default function StorePage() {
               <option key={i.id} value={i.name} />
             ))}
           </datalist>
-          <button type="submit" disabled={!adding.trim()} aria-label="Add to list" className="grid size-12 place-items-center rounded-2xl bg-white/15 transition hover:bg-white/25 disabled:opacity-40">
+          <button type="submit" disabled={!adding.trim()} aria-label="Add to list" className="grid size-12 place-items-center rounded-xl border border-emerald-100/15 bg-white/10 transition hover:bg-white/20 disabled:opacity-40">
             <Plus className="size-5" aria-hidden />
           </button>
         </form>
 
-        <div className="mt-8 rounded-3xl bg-white/[0.07] p-4">
-          <p className="font-bold">Done shopping?</p>
+        <div className="mt-8 rounded-2xl border border-emerald-100/10 bg-white/[0.06] p-4">
+          <p className="font-display text-lg font-extrabold tracking-tight text-amber-300">Done shopping?</p>
           <p className="mt-0.5 text-sm text-white/60">Scanning the receipt restocks your kitchen with prices and clears the trolley.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={() => finish(true)} className="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-300 px-4 text-sm font-extrabold text-zinc-900 transition active:scale-95">
+            <button type="button" onClick={() => finish(true)} className="inline-flex h-11 items-center gap-2 rounded-xl bg-amber-400 px-4 text-sm font-extrabold text-emerald-950 shadow-[0_2px_0_0_rgba(0,0,0,0.35)] transition active:translate-y-px">
               <ScanLine className="size-4" /> Scan receipt
             </button>
-            <button type="button" onClick={() => finish(false)} className="inline-flex h-11 items-center rounded-xl bg-white/10 px-4 text-sm font-bold transition hover:bg-white/20">
+            <button type="button" onClick={() => finish(false)} className="inline-flex h-11 items-center rounded-xl border border-emerald-100/15 bg-white/10 px-4 text-sm font-bold transition hover:bg-white/20">
               Restock without receipt
             </button>
           </div>

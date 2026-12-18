@@ -101,11 +101,46 @@ body {
   /* A stray wide child must never make the whole page scroll sideways on a phone. */
   overflow-x: clip;
   min-height: 100dvh;
+  /* A faint kitchen-tile dot grid: the page reads as a worktop, not an empty canvas. */
+  background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--color-zinc-400) 24%, transparent) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+:root.dark body {
+  background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--color-zinc-400) 13%, transparent) 1px, transparent 0);
 }
 
 ::selection {
   background-color: var(--color-emerald-200);
   color: var(--color-emerald-950);
+}
+
+/* ---------------------------------------------------------------- visual system */
+
+/* A shelf-label / index-card edge used on feature panels and the login brand panel. */
+.dot-paper {
+  background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, currentColor 14%, transparent) 1px, transparent 0);
+  background-size: 18px 18px;
+}
+
+/* A printed-label lift: a hard offset shadow, not the usual soft drop shadow. */
+.label-lift {
+  box-shadow: 3px 3px 0 0 color-mix(in srgb, var(--color-emerald-950) 18%, transparent);
+}
+
+/* Ledger rules for section headings. */
+.ledger-rule {
+  background-image: linear-gradient(to right, var(--color-zinc-200) 0 100%);
+  background-repeat: repeat-x;
+  background-size: 100% 1px;
+  background-position: left center;
+}
+.dark .ledger-rule {
+  background-image: linear-gradient(to right, var(--color-zinc-800) 0 100%);
+}
+
+/* Tabular figures everywhere numbers line up (prices, counts, quantities). */
+.tabular-nums {
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 /* ---------------------------------------------------------------- accessibility */

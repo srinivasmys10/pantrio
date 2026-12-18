@@ -133,7 +133,7 @@ export function ItemDialog({
         initial={{ y: 32, opacity: 0 }}
         animate={{ y: 0, opacity: 1, transition: SHEET_IN }}
         exit={{ y: 32, opacity: 0, transition: SHEET_OUT }}
-        className="relative max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl outline-none sm:max-w-lg sm:rounded-3xl sm:p-6 dark:bg-zinc-900"
+        className="relative max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-2xl border-t-[3px] border-amber-400 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl outline-none sm:max-w-lg sm:rounded-2xl sm:border-2 sm:border-emerald-950/80 sm:p-6 dark:bg-zinc-900 dark:sm:border-zinc-700"
       >
         <form onSubmit={save} className="contents">
         <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-zinc-200 sm:hidden dark:bg-zinc-700" />
@@ -144,7 +144,7 @@ export function ItemDialog({
           ) : (
             <FoodDisc name={form.name || "item"} category={form.category} image={preset?.image_url ?? null} size={50} />
           )}
-          <h2 className="flex-1 truncate text-lg font-semibold">{item ? item.name || "Edit item" : "Add item"}</h2>
+          <h2 className="flex-1 truncate font-display text-xl font-extrabold tracking-tight">{item ? item.name || "Edit item" : "Add item"}</h2>
           {item && (
             <Button variant="secondary" size="sm" onClick={addToList} disabled={onList} aria-label={onList ? "On your list" : "Add to list"}>
               {onList ? <Check className="size-4 text-emerald-700 dark:text-emerald-400" /> : <ShoppingCart className="size-4" />}

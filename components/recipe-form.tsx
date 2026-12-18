@@ -245,7 +245,7 @@ export function RecipeForm({
         </div>
 
         <div className="mt-3">
-          <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-zinc-500">Tags</p>
+          <p className="mb-1.5 text-xs font-bold text-zinc-600">Tags</p>
           <div className="flex flex-wrap gap-1.5">
             {RECIPE_TAGS.map((t) => {
               const on = draft.tags.includes(t);

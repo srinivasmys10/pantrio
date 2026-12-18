@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import { m as motion, useMotionValue, useTransform } from "framer-motion";
-import { Check, ListPlus, Minus, Plus, ScanLine, Share2, ShoppingBasket, Sparkles, Trash2 } from "lucide-react";
+import { Check, ChevronRight, ListPlus, Minus, Plus, ScanLine, Share2, ShoppingBasket, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, Button, Card, Input, buttonClass } from "@/components/ui";
 import { useInventory, useItems } from "@/lib/inventory";
@@ -144,9 +144,9 @@ export default function ShoppingPage() {
 
   if (isError && !listData) {
     return (
-      <Card className="mx-auto mt-8 max-w-md text-center">
-        <div className="text-4xl">🛒</div>
-        <h1 className="mt-3 text-lg font-semibold">The shopping list needs a database update</h1>
+      <Card className="mx-auto mt-8 max-w-md border-2 border-dashed text-center">
+        <div className="mx-auto grid size-14 place-items-center rounded-xl bg-amber-100 text-3xl dark:bg-amber-400/15">🛒</div>
+        <h1 className="mt-3 font-display text-xl font-extrabold tracking-tight">The shopping list needs a database update</h1>
         <p className="mt-2 text-sm text-zinc-500">
           Run the latest <code className="rounded bg-zinc-100 px-1 dark:bg-zinc-800">supabase/schema.sql</code> in Supabase&apos;s SQL Editor (safe to re-run), then reload.
         </p>
@@ -166,7 +166,7 @@ export default function ShoppingPage() {
     <div className="space-y-6">
       <div className="flex items-end justify-between gap-4 pt-2 md:pt-0">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Shopping list</h1>
+          <h1 className="font-display text-4xl font-extrabold tracking-[-0.045em] md:text-5xl">Shopping list</h1>
           <p className="mt-1 text-sm text-zinc-500">Tap to tick off in the store. Finished items are added for you.</p>
         </div>
         {toBuy.length > 0 && (
@@ -178,15 +178,16 @@ export default function ShoppingPage() {
 
       <Link
         href="/store"
-        className="flex items-center gap-3 rounded-3xl bg-zinc-900 p-3.5 text-white transition hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+        className="label-lift relative flex items-center gap-3 overflow-hidden rounded-2xl border-2 border-emerald-950 bg-emerald-950 p-4 text-emerald-50 transition hover:-translate-y-0.5"
       >
-        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-white">
-          <ShoppingBasket className="size-5" />
+        <span className="relative grid size-11 shrink-0 place-items-center rounded-lg bg-amber-400 text-emerald-950">
+          <ShoppingBasket className="size-5" aria-hidden />
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-bold">I&apos;m at the shop</span>
-          <span className="block truncate text-sm opacity-70">Bigger list sorted by aisle, screen stays on</span>
+        <span className="relative min-w-0 flex-1">
+          <span className="block font-display text-base font-extrabold tracking-tight">I&apos;m at the shop</span>
+          <span className="block truncate text-sm text-emerald-100/70">Bigger list sorted by aisle, screen stays on</span>
         </span>
+        <ChevronRight className="relative size-5 shrink-0 text-amber-300" aria-hidden />
       </Link>
 
       <form onSubmit={addTyped} className="flex gap-2">
@@ -201,7 +202,7 @@ export default function ShoppingPage() {
           onChange={(e) => setText(e.target.value)}
           enterKeyHint="done"
           autoComplete="off"
-          className="h-12 rounded-2xl"
+          className="h-12 rounded-xl"
         />
         <datalist id="pp-list-items">
           {items.map((i) => (
@@ -232,9 +233,11 @@ export default function ShoppingPage() {
         {isPending && !listData ? (
           <div className="h-32 animate-pulse rounded-2xl bg-zinc-200/60 dark:bg-zinc-800/60" />
         ) : toBuy.length === 0 ? (
-          <Card className="py-8 text-center">
-            <ShoppingBasket className="mx-auto size-8 text-zinc-300 dark:text-zinc-600" />
-            <p className="mt-2 font-medium">{inTrolley.length ? "Everything's in the trolley 🎉" : "Your list is empty"}</p>
+          <Card className="border-dashed py-8 text-center">
+            <span className="mx-auto grid size-12 place-items-center rounded-xl bg-zinc-100 text-zinc-500 dark:bg-zinc-800">
+              <ShoppingBasket className="size-6" aria-hidden />
+            </span>
+            <p className="mt-3 font-bold">{inTrolley.length ? "Everything's in the trolley 🎉" : "Your list is empty"}</p>
             <p className="mt-1 text-sm text-zinc-500">
               Add things above. Items you finish, or that are probably finished, are added automatically.
             </p>
@@ -272,8 +275,8 @@ export default function ShoppingPage() {
                 <EntryRow key={e.id} {...rowProps(e)} />
               ))}
             </ul>
-            <div className="border-t border-zinc-100 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-800/40">
-              <p className="text-sm font-medium">Done shopping?</p>
+            <div className="border-t border-amber-200/70 bg-amber-50/70 p-4 dark:border-amber-500/20 dark:bg-amber-500/5">
+              <p className="font-display text-base font-extrabold tracking-tight">Done shopping?</p>
               <p className="mt-0.5 text-xs text-zinc-500">
                 Scanning your receipt restocks your kitchen, records prices and clears these off the list.
               </p>
@@ -316,7 +319,7 @@ export default function ShoppingPage() {
               const last = lastBought(i);
               return (
                 <li key={i.id} className="flex items-center gap-3 px-4 py-3">
-                  <span className="text-2xl">{emojiFor(i.name, i.category)}</span>
+                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-zinc-100 text-2xl dark:bg-zinc-800">{emojiFor(i.name, i.category)}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{i.name}</p>
                     <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-zinc-500">
@@ -341,7 +344,7 @@ export default function ShoppingPage() {
             {useSoon.map((i) => {
               const exp = expiryLabel(i.expiry_date);
               return (
-                <span key={i.id} className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-white py-1 pl-2 pr-3 text-sm dark:border-zinc-800 dark:bg-zinc-900">
+                <span key={i.id} className="inline-flex items-center gap-2 rounded-lg border border-zinc-200 bg-white py-1 pl-2 pr-3 text-sm dark:border-zinc-800 dark:bg-zinc-900">
                   {emojiFor(i.name, i.category)} {i.name}
                   {exp && <Badge tone={exp.tone}>{exp.text}</Badge>}
                 </span>
@@ -356,8 +359,9 @@ export default function ShoppingPage() {
 
 function SectionTitle({ title, count, className }: { title: string; count: number; className?: string }) {
   return (
-    <h2 className={cn("mb-2.5 text-sm font-semibold text-zinc-700 dark:text-zinc-300", className)}>
-      {title} <span className="font-normal text-zinc-500">{count}</span>
+    <h2 className={cn("mb-2.5 flex items-center gap-2 font-display text-lg font-extrabold tracking-tight", className)}>
+      {title}
+      <span className="rounded-md bg-zinc-100 px-1.5 py-0.5 text-xs font-bold tabular-nums text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{count}</span>
     </h2>
   );
 }
@@ -406,7 +410,7 @@ function EntryRow({
         onDragEnd={(_, info) => {
           if (info.offset.x < -SWIPE_DELETE || info.velocity.x < -700) onRemove();
         }}
-        className="relative flex touch-pan-y items-center gap-3 bg-white px-3 py-2.5 sm:px-4 dark:bg-zinc-900"
+        className={cn("relative flex touch-pan-y items-center gap-3 px-3 py-2.5 sm:px-4", entry.checked ? "bg-zinc-50/80 dark:bg-zinc-800/40" : "bg-white dark:bg-zinc-900")}
       >
         <button
           type="button"
@@ -415,8 +419,8 @@ function EntryRow({
           aria-label={entry.checked ? `Untick ${entry.name}` : `Tick off ${entry.name}`}
           onClick={onToggle}
           className={cn(
-            "grid size-8 shrink-0 place-items-center rounded-full border-2 transition active:scale-90",
-            entry.checked ? "border-emerald-600 bg-emerald-600 text-white" : "border-zinc-300 hover:border-emerald-500 dark:border-zinc-600",
+            "grid size-8 shrink-0 place-items-center rounded-lg border-2 transition active:scale-90",
+            entry.checked ? "border-emerald-700 bg-emerald-700 text-white dark:border-emerald-500 dark:bg-emerald-500" : "border-zinc-300 hover:border-emerald-600 dark:border-zinc-600 dark:hover:border-emerald-400",
           )}
         >
           {entry.checked && <Check className="size-4" strokeWidth={3} />}
@@ -442,12 +446,12 @@ function EntryRow({
           </span>
         </button>
         {!entry.checked && (
-          <div className="flex shrink-0 items-center rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-800">
-            <button type="button" aria-label={`Fewer ${entry.name}`} disabled={qty <= 1} onClick={() => onQty(qty - 1)} className="grid size-9 place-items-center rounded-full transition hover:bg-white disabled:opacity-30 dark:hover:bg-zinc-700">
+          <div className="flex shrink-0 items-center rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-800">
+            <button type="button" aria-label={`Fewer ${entry.name}`} disabled={qty <= 1} onClick={() => onQty(qty - 1)} className="grid size-8 place-items-center rounded-md transition hover:bg-white disabled:opacity-30 dark:hover:bg-zinc-700">
               <Minus className="size-3.5" aria-hidden />
             </button>
-            <span className="w-6 text-center text-sm font-semibold tabular-nums" aria-live="polite">{formatQty(qty)}</span>
-            <button type="button" aria-label={`More ${entry.name}`} onClick={() => onQty(qty + 1)} className="grid size-9 place-items-center rounded-full transition hover:bg-white dark:hover:bg-zinc-700">
+            <span className="w-6 text-center text-sm font-bold tabular-nums" aria-live="polite">{formatQty(qty)}</span>
+            <button type="button" aria-label={`More ${entry.name}`} onClick={() => onQty(qty + 1)} className="grid size-8 place-items-center rounded-md transition hover:bg-white dark:hover:bg-zinc-700">
               <Plus className="size-3.5" aria-hidden />
             </button>
           </div>
@@ -457,7 +461,7 @@ function EntryRow({
           aria-label={`Remove ${entry.name} from the list`}
           title="Remove from list"
           onClick={onRemove}
-          className="grid size-9 shrink-0 place-items-center rounded-full text-zinc-500 transition hover:bg-rose-50 hover:text-rose-700 active:scale-90 dark:text-zinc-500 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+          className="grid size-9 shrink-0 place-items-center rounded-lg text-zinc-500 transition hover:bg-rose-50 hover:text-rose-700 active:scale-90 dark:text-zinc-500 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
         >
           <Trash2 className="size-[18px]" />
         </button>

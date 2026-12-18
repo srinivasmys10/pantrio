@@ -25,15 +25,19 @@ export function AnswerCard({ answer, dark = false, className }: { answer: Answer
   const { openItem } = useItemDialog();
   const Icon = answer.tone === "yes" ? CircleCheck : answer.tone === "maybe" ? CircleHelp : CircleAlert;
   const btn = cn(
-    "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-bold transition active:scale-95",
-    dark && answer.tone === "no" ? "bg-white/15 text-white" : "bg-white/80 text-zinc-900 shadow-sm dark:bg-zinc-900/60 dark:text-zinc-100",
+    "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-sm font-bold transition active:translate-y-px",
+    dark
+      ? answer.tone === "no"
+        ? "border-white/20 bg-white/15 text-white"
+        : "border-emerald-950/20 bg-white text-emerald-950"
+      : "border-zinc-300 bg-white text-zinc-900 shadow-[0_1px_0_0_rgba(6,37,36,0.12)] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100",
   );
 
   return (
-    <div className={cn("flex flex-wrap items-center gap-3 rounded-2xl border p-4", TONES[dark ? "dark" : "light"][answer.tone], className)} role="status">
+    <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border-[1.5px] p-4", TONES[dark ? "dark" : "light"][answer.tone], className)} role="status">
       <Icon className="size-6 shrink-0 self-start" />
       <div className="min-w-0 flex-1">
-        <p className="font-bold">{answer.title}</p>
+        <p className="font-display font-extrabold tracking-tight">{answer.title}</p>
         <p className="mt-0.5 text-sm opacity-80">{answer.text}</p>
       </div>
       <div className="flex flex-wrap gap-2">

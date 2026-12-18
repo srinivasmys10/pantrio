@@ -59,7 +59,7 @@ export function CaptureOverlay({ mode, onMode, onClose }: { mode: CaptureMode; o
         animate={{ opacity: 1, y: 0, transition: SHEET_IN }}
         exit={{ opacity: 0, y: 20, transition: SHEET_OUT }}
         className={cn(
-          "fixed inset-0 z-[60] flex flex-col bg-zinc-950 text-white outline-none md:inset-y-8 md:left-1/2 md:w-[600px] md:-translate-x-1/2 md:overflow-hidden md:rounded-3xl md:shadow-2xl",
+          "fixed inset-0 z-[60] flex flex-col bg-emerald-950 text-emerald-50 outline-none md:inset-y-8 md:left-1/2 md:w-[600px] md:-translate-x-1/2 md:overflow-hidden md:rounded-2xl md:border-2 md:border-emerald-100/15 md:shadow-2xl",
           !present && "pointer-events-none",
         )}
       >
@@ -152,7 +152,7 @@ function ReceiptMode({ onClose }: { onClose: () => void }) {
     <div className="flex w-full max-w-sm flex-col items-center text-center">
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => pick(e.target.files?.[0])} />
       <input ref={upload} type="file" accept="image/*,.heic,.heif" hidden onChange={(e) => pick(e.target.files?.[0])} />
-      <div className="relative grid aspect-[3/4] w-full max-w-[260px] place-items-center rounded-3xl bg-gradient-to-b from-white/10 to-white/0">
+      <div className="relative grid aspect-[3/4] w-full max-w-[260px] place-items-center rounded-2xl border border-emerald-100/10 bg-gradient-to-b from-white/10 to-white/0">
         <div className="relative h-[78%] w-[62%] rounded-lg border-2 border-dashed border-white/50">
           <div className="absolute inset-x-4 inset-y-5 bg-[repeating-linear-gradient(to_bottom,rgba(255,255,255,.2)_0_3px,transparent_3px_14px)]" />
         </div>
@@ -234,7 +234,7 @@ function BarcodeMode({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="flex w-full max-w-sm flex-col items-center text-center">
-      <div className="relative aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-3xl bg-black">
+      <div className="relative aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-2xl border border-emerald-100/15 bg-black">
         <video ref={video} playsInline muted className={cn("absolute inset-0 size-full object-cover", state !== "scanning" && "opacity-0")} />
         <div className="absolute inset-x-[12%] top-1/2 h-[30%] -translate-y-1/2 rounded-2xl border-2 border-white/70 shadow-[0_0_0_999px_rgba(0,0,0,.35)]">
           <div className="absolute inset-x-0 top-1/2 h-0.5 bg-amber-400 shadow-[0_0_12px_2px] shadow-amber-400 motion-safe:animate-pulse" />
@@ -292,7 +292,7 @@ function BarcodeResult({ code, onRescan, onClose }: { code: string; onRescan: ()
     return () => ctrl.abort();
   }, [code, known]);
 
-  const card = "w-full max-w-sm rounded-3xl bg-white p-5 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100";
+  const card = "w-full max-w-sm rounded-2xl border border-emerald-100/15 bg-white p-5 text-emerald-950 dark:bg-zinc-900 dark:text-zinc-100";
   const done = (fn: () => void) => {
     fn();
     onClose();
@@ -367,7 +367,7 @@ function KnownItem({ item, onRescan, onClose }: { item: Item; onRescan: () => vo
     onClose();
   };
   return (
-    <div className="w-full max-w-sm rounded-3xl bg-white p-5 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">
+    <div className="w-full max-w-sm rounded-2xl border border-emerald-100/15 bg-white p-5 text-emerald-950 dark:bg-zinc-900 dark:text-zinc-100">
       <div className="flex items-center gap-4">
         <ItemPhoto item={item} size={76} />
         <div className="min-w-0">

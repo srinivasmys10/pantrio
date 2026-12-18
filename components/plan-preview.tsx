@@ -93,7 +93,7 @@ export function PlanPreview({
 
       {doable.length > 0 && (
         <div className={cn("mt-3 rounded-2xl p-3", dark ? "bg-white text-zinc-900" : "border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900")}>
-          <p className="px-1 text-xs font-bold uppercase tracking-wide text-zinc-500">Pantrio will</p>
+          <p className="px-1 text-xs font-bold text-zinc-600">Pantrio will</p>
           <ul className="mt-1 divide-y divide-zinc-100 dark:divide-zinc-800">
             {doable.map((a, i) => {
               const Icon = ICON[a.type];

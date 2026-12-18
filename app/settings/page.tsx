@@ -29,8 +29,8 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="pt-2 md:pt-0">
-        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Settings</h1>
-        <p className="mt-1 text-sm text-zinc-500">Your household, and how Pantrio looks and works for you.</p>
+        <h1 className="font-display text-4xl font-extrabold leading-[0.98] tracking-[-0.045em] md:text-5xl">Settings</h1>
+        <p className="mt-1.5 text-sm text-zinc-500">Your household, and how Pantrio looks and works for you.</p>
       </div>
 
       <FailedChanges />

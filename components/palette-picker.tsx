@@ -33,10 +33,10 @@ export function PalettePicker({ className }: { className?: string }) {
               e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
             }}
             className={cn(
-              "overflow-hidden rounded-2xl border text-left transition outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60",
+              "overflow-hidden rounded-xl border-2 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60",
               active
-                ? "border-emerald-500 ring-2 ring-emerald-500/25"
-                : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-800 dark:hover:border-zinc-700",
+                ? "border-emerald-800 shadow-[2px_2px_0_0_rgba(6,37,36,0.25)] dark:border-emerald-400"
+                : "border-zinc-200 hover:border-zinc-400 dark:border-zinc-800 dark:hover:border-zinc-600",
             )}
           >
             <div className="flex h-20" aria-hidden>
@@ -45,13 +45,13 @@ export function PalettePicker({ className }: { className?: string }) {
             </div>
             <div className="flex items-start justify-between gap-2 p-3">
               <div className="min-w-0">
-                <p className="text-sm font-semibold">{p.name}</p>
+                <p className="text-sm font-bold">{p.name}</p>
                 <p className="text-xs text-zinc-500">{p.description}</p>
               </div>
               <span
                 className={cn(
-                  "grid size-5 shrink-0 place-items-center rounded-full transition",
-                  active ? "bg-emerald-600 text-white" : "border border-zinc-300 dark:border-zinc-700",
+                  "grid size-5 shrink-0 place-items-center rounded-md transition",
+                  active ? "bg-emerald-800 text-white dark:bg-emerald-400 dark:text-emerald-950" : "border border-zinc-300 dark:border-zinc-700",
                 )}
               >
                 {active && <Check className="size-3.5" strokeWidth={3} />}

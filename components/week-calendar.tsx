@@ -108,8 +108,8 @@ export function WeekCalendar({
               aria-label={`Week of ${weekLabel(ws)}`}
               onClick={() => onPick(ws)}
               className={cn(
-                "grid w-full grid-cols-7 rounded-xl py-0.5 outline-none transition focus-visible:ring-2 focus-visible:ring-emerald-500/60",
-                on ? "bg-emerald-600 text-white" : "hover:bg-zinc-100 dark:hover:bg-zinc-800",
+                "grid w-full grid-cols-7 rounded-lg py-0.5 outline-none transition focus-visible:ring-2 focus-visible:ring-emerald-500/60",
+                on ? "bg-emerald-950 text-white dark:bg-emerald-300 dark:text-emerald-950" : "hover:bg-zinc-100 dark:hover:bg-zinc-800",
               )}
             >
               {weekDays(ws).map((d) => {

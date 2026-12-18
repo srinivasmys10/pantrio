@@ -154,9 +154,9 @@ export default function SpendingPage() {
 
   if (error) {
     return (
-      <Card className="mx-auto mt-8 max-w-md text-center">
-        <div className="text-4xl">📊</div>
-        <h1 className="mt-3 text-lg font-semibold">Spending needs a database update</h1>
+      <Card className="mx-auto mt-8 max-w-md border-2 border-dashed text-center">
+        <div className="mx-auto grid size-14 place-items-center rounded-xl bg-amber-100 text-3xl dark:bg-amber-400/15">📊</div>
+        <h1 className="mt-3 font-display text-xl font-extrabold tracking-tight">Spending needs a database update</h1>
         <p className="mt-2 text-sm text-zinc-500">
           Run the latest <code className="rounded bg-zinc-100 px-1 dark:bg-zinc-800">supabase/schema.sql</code> in Supabase&apos;s SQL Editor (safe to re-run), then reload. If you&apos;re offline, reconnect first.
         </p>
@@ -169,11 +169,11 @@ export default function SpendingPage() {
     return (
       <div>
         <Header />
-        <Card className="mx-auto mt-8 max-w-md py-10 text-center">
-          <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">
-            <Wallet className="size-8" />
+        <Card className="mx-auto mt-8 max-w-md border-2 border-dashed py-10 text-center">
+          <span className="mx-auto grid size-16 place-items-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+            <Wallet className="size-8" aria-hidden />
           </span>
-          <h2 className="mt-4 text-lg font-semibold">No spending recorded yet</h2>
+          <h2 className="mt-4 font-display text-xl font-extrabold tracking-tight">No spending recorded yet</h2>
           <p className="mt-1 text-sm text-zinc-500">
             Scan a receipt (or add a price when you add an item) and you&apos;ll see what you spend, where, and how prices change.
           </p>
@@ -200,10 +200,10 @@ export default function SpendingPage() {
             aria-pressed={period === p.id}
             onClick={() => setPeriod(p.id)}
             className={cn(
-              "min-h-9 shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium transition",
+              "min-h-9 shrink-0 rounded-lg border-[1.5px] px-3.5 py-1.5 text-sm font-bold transition",
               period === p.id
-                ? "border-emerald-600 bg-emerald-600 text-white"
-                : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300",
+                ? "border-emerald-950 bg-emerald-950 text-white dark:border-emerald-300 dark:bg-emerald-300 dark:text-emerald-950"
+                : "border-zinc-300 bg-white text-zinc-600 hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300",
             )}
           >
             {p.label}
@@ -237,7 +237,7 @@ export default function SpendingPage() {
       {/* Monthly chart */}
       <Card>
         <div className="flex items-baseline justify-between">
-          <h2 className="font-semibold">Monthly spending</h2>
+          <h2 className="font-display text-lg font-extrabold tracking-tight">Monthly spending</h2>
           <span className="text-xs text-zinc-500">Last 12 months</span>
         </div>
         <MonthlyBars months={months} />
@@ -249,7 +249,7 @@ export default function SpendingPage() {
         <>
           <div className="grid gap-5 md:grid-cols-2">
             <Card>
-              <h2 className="font-semibold">By store</h2>
+              <h2 className="font-display text-lg font-extrabold tracking-tight">By store</h2>
               <Breakdown
                 total={stats.total}
                 rows={stats.stores.slice(0, 8).map((r) => ({
@@ -260,7 +260,7 @@ export default function SpendingPage() {
               />
             </Card>
             <Card>
-              <h2 className="font-semibold">By category</h2>
+              <h2 className="font-display text-lg font-extrabold tracking-tight">By category</h2>
               <Breakdown
                 total={stats.total}
                 rows={stats.categories.slice(0, 8).map((r) => ({
@@ -274,7 +274,7 @@ export default function SpendingPage() {
 
           {shared && stats.people.length > 0 && (
             <Card>
-              <h2 className="font-semibold">Who bought</h2>
+              <h2 className="font-display text-lg font-extrabold tracking-tight">Who bought</h2>
               <Breakdown
                 total={stats.total}
                 rows={stats.people.map((r) => ({
@@ -304,8 +304,8 @@ export default function SpendingPage() {
 function Header() {
   return (
     <div className="pt-2 md:pt-0">
-      <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Spending &amp; prices</h1>
-      <p className="mt-1 text-sm text-zinc-500">From your scanned receipts and the prices you&apos;ve entered.</p>
+      <h1 className="font-display text-4xl font-extrabold leading-[0.98] tracking-[-0.045em] md:text-5xl">Spending &amp; prices</h1>
+      <p className="mt-1.5 text-sm text-zinc-500">From your scanned receipts and the prices you&apos;ve entered.</p>
     </div>
   );
 }
@@ -326,12 +326,12 @@ function Kpi({
   children: ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-zinc-200/80 bg-white p-3 sm:p-4 dark:border-zinc-800 dark:bg-zinc-900">
+    <div className="rounded-2xl border border-zinc-200/90 bg-white p-3 sm:p-4 dark:border-zinc-800 dark:bg-zinc-900">
       <span className={cn("grid size-8 place-items-center rounded-lg", tint)}>
-        <Icon className="size-4" />
+        <Icon className="size-4" aria-hidden />
       </span>
-      <p className="mt-2 text-xs text-zinc-500">{label}</p>
-      <p className={cn("truncate font-semibold tabular-nums", small ? "text-lg" : "text-2xl")}>{value}</p>
+      <p className="mt-2 text-xs font-bold text-zinc-500">{label}</p>
+      <p className={cn("truncate font-display font-extrabold tracking-tight tabular-nums", small ? "text-lg" : "text-2xl sm:text-[1.75rem]")}>{value}</p>
       <p className="mt-0.5 truncate text-xs text-zinc-500">{children}</p>
     </div>
   );
@@ -417,7 +417,7 @@ function PriceHistoryCard({ rows, onOpen }: { rows: PriceRow[]; onOpen: (item: I
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-semibold">Price history</h2>
+          <h2 className="font-display text-lg font-extrabold tracking-tight">Price history</h2>
           <p className="text-xs text-zinc-500">Biggest recent price changes first. Tap an item for its full history.</p>
         </div>
         <div className="relative w-full sm:w-64">
@@ -430,7 +430,7 @@ function PriceHistoryCard({ rows, onOpen }: { rows: PriceRow[]; onOpen: (item: I
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Find an item…"
-            className="h-10 w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-base outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 sm:text-sm dark:border-zinc-800 dark:bg-zinc-900"
+            className="h-10 w-full rounded-xl border-[1.5px] border-zinc-300 bg-white pl-9 pr-3 text-base outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 sm:text-sm dark:border-zinc-700 dark:bg-zinc-900"
           />
         </div>
       </div>
@@ -510,7 +510,7 @@ function TripsCard({
 
   return (
     <Card>
-      <h2 className="font-semibold">Shopping trips</h2>
+      <h2 className="font-display text-lg font-extrabold tracking-tight">Shopping trips</h2>
       <ul className="mt-3 divide-y divide-zinc-100 dark:divide-zinc-800">
         {list.map((t) => {
           const expanded = open === t.key;
@@ -575,7 +575,7 @@ function PageSkeleton() {
           <div key={i} className="h-28 animate-pulse rounded-2xl bg-zinc-200/60 dark:bg-zinc-800/60" />
         ))}
       </div>
-      <div className="h-56 animate-pulse rounded-3xl bg-zinc-200/60 dark:bg-zinc-800/60" />
+      <div className="h-56 animate-pulse rounded-2xl bg-zinc-200/60 dark:bg-zinc-800/60" />
     </div>
   );
 }

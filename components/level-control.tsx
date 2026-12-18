@@ -36,7 +36,7 @@ export function LevelControl({
   onChange: (v: number) => void;
 }) {
   return (
-    <label className="relative flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-zinc-100 px-3 text-sm font-semibold transition hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700">
+    <label className="relative flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-sm font-bold transition hover:border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700">
       <LevelMeter level={level} />
       <span className={cn("w-11 text-left", estimated && "text-zinc-500")}>
         {estimated && "~"}
@@ -81,11 +81,11 @@ export function LevelButtons({
             type="button"
             onClick={() => onChange(l.value)}
             className={cn(
-              "flex flex-col items-center gap-1.5 rounded-xl border py-2.5 text-xs font-medium transition active:scale-95",
+              "flex flex-col items-center gap-1.5 rounded-xl border-2 py-2.5 text-xs font-bold transition active:translate-y-px",
               active
                 ? l.value === 0
-                  ? "border-rose-400 bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
-                  : "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+                  ? "border-rose-500 bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
+                  : "border-emerald-700 bg-emerald-50 text-emerald-800 dark:border-emerald-400 dark:bg-emerald-500/10 dark:text-emerald-300"
                 : hinted
                   ? "border-dashed border-emerald-400 text-zinc-700 dark:text-zinc-200"
                   : "border-zinc-200 text-zinc-600 hover:border-zinc-300 dark:border-zinc-800 dark:text-zinc-400",

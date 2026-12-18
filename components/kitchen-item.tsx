@@ -90,7 +90,7 @@ export const ItemTile = memo(function ItemTile({ item, onQuick }: { item: Item; 
       }}
       title={item.name}
       aria-label={`${item.name}, ${itemSub(item, s)}. Open details; press and hold for quick actions.`}
-      className="group flex select-none flex-col items-center gap-1.5 rounded-2xl p-1.5 text-center outline-none transition [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+      className="group flex select-none flex-col items-center gap-1.5 rounded-xl border border-transparent p-2 text-center outline-none transition [-webkit-touch-callout:none] hover:border-zinc-200 hover:bg-white hover:shadow-[2px_2px_0_0_rgba(6,37,36,0.06)] focus-visible:ring-2 focus-visible:ring-emerald-500/60 dark:hover:border-zinc-800 dark:hover:bg-zinc-900"
     >
       <ItemPhoto item={item} size={76} stock={s} className="transition group-hover:scale-[1.03] group-active:scale-95" />
       <span className="line-clamp-2 min-h-[2.5em] text-[13px] font-bold leading-tight">{item.name}</span>{" "}
@@ -125,7 +125,7 @@ export const ItemRow = memo(function ItemRow({ item, onQuick, showLocation }: { 
   }
 
   return (
-    <li className="relative overflow-hidden rounded-2xl bg-zinc-200 dark:bg-zinc-800">
+    <li className="relative overflow-hidden rounded-xl bg-zinc-200 dark:bg-zinc-800">
       <motion.div style={{ opacity: usedOpacity }} aria-hidden className="absolute inset-0 flex items-center gap-2 bg-emerald-600 pl-5 text-sm font-bold text-white">
         <CircleMinus className="size-5" /> {s.tracking === "staple" ? "Used some" : "Used one"}
       </motion.div>
@@ -210,7 +210,7 @@ function QuickSheetInner({ item, onClose }: { item: Item; onClose: () => void })
         initial={{ y: 32, opacity: 0 }}
         animate={{ y: 0, opacity: 1, transition: SHEET_IN }}
         exit={{ y: 32, opacity: 0, transition: SHEET_OUT }}
-        className="relative w-full rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl outline-none sm:max-w-sm sm:rounded-3xl dark:bg-zinc-900"
+        className="relative w-full rounded-t-2xl border-t-2 border-amber-400 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl outline-none sm:max-w-sm sm:rounded-2xl dark:bg-zinc-900"
       >
         <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-zinc-200 sm:hidden dark:bg-zinc-700" />
         <div className="flex items-center gap-3">
@@ -227,7 +227,7 @@ function QuickSheetInner({ item, onClose }: { item: Item; onClose: () => void })
 
         {s.tracking === "staple" ? (
           <>
-            <p className="mb-2 mt-4 text-xs font-bold uppercase tracking-wide text-zinc-500">How much is left?</p>
+            <p className="mb-2 mt-4 text-xs font-bold text-zinc-500">How much is left?</p>
             <LevelButtons value={s.status === "out" ? 0 : (s.level ?? null)} onChange={(v) => doThen(() => qa.setLevel(live, v))} />
           </>
         ) : (

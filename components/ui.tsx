@@ -4,13 +4,16 @@ import { useState, type ComponentProps } from "react";
 import { cn, currencySymbol } from "@/lib/utils";
 
 const base =
-  "inline-flex items-center justify-center gap-2 rounded-xl font-medium transition active:scale-[0.98] " +
+  "inline-flex items-center justify-center gap-2 rounded-xl font-bold transition active:translate-y-px " +
   "disabled:pointer-events-none disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60";
 
 const variants = {
-  primary: "bg-emerald-600 text-white shadow-sm shadow-emerald-600/25 hover:bg-emerald-500",
+  primary:
+    "border border-emerald-950/20 bg-emerald-700 text-white shadow-[0_2px_0_0_rgba(6,37,36,0.35)] hover:bg-emerald-600 dark:border-emerald-400/20 dark:bg-emerald-600 dark:hover:bg-emerald-500",
+  accent:
+    "border border-amber-600/30 bg-amber-400 text-emerald-950 shadow-[0_2px_0_0_rgba(6,37,36,0.35)] hover:bg-amber-300",
   secondary:
-    "border border-zinc-200 bg-white text-zinc-900 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800",
+    "border-[1.5px] border-zinc-300 bg-white text-zinc-900 shadow-[0_1px_0_0_rgba(28,34,34,0.06)] hover:border-zinc-400 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-600 dark:hover:bg-zinc-800",
   ghost: "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800",
   danger: "text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10",
 };
@@ -28,9 +31,9 @@ export function Button({
 }
 
 export const fieldClass =
-  "h-11 w-full rounded-xl border border-zinc-200 bg-white px-3 text-base outline-none transition " +
-  "placeholder:text-zinc-500 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 sm:text-sm " +
-  "dark:border-zinc-800 dark:bg-zinc-900";
+  "h-11 w-full rounded-xl border-[1.5px] border-zinc-300 bg-white px-3 text-base outline-none transition " +
+  "placeholder:text-zinc-500 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 sm:text-sm " +
+  "dark:border-zinc-700 dark:bg-zinc-900";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cn(fieldClass, className)} {...props} />;
@@ -43,7 +46,7 @@ export function Select({ className, ...props }: ComponentProps<"select">) {
 export function Label({ className, ...props }: ComponentProps<"label">) {
   return (
     <label
-      className={cn("mb-1.5 block text-xs font-medium uppercase tracking-wide text-zinc-500", className)}
+      className={cn("mb-1.5 block text-xs font-bold text-zinc-600 dark:text-zinc-300", className)}
       {...props}
     />
   );
@@ -59,7 +62,7 @@ const tones = {
 export function Badge({ tone = "zinc", className, ...props }: ComponentProps<"span"> & { tone?: keyof typeof tones }) {
   return (
     <span
-      className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium", tones[tone], className)}
+      className={cn("inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold", tones[tone], className)}
       {...props}
     />
   );
@@ -114,7 +117,7 @@ export function MoneyInput({
 export function Card({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
-      className={cn("rounded-3xl border border-zinc-200/80 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900", className)}
+      className={cn("rounded-2xl border border-zinc-200/90 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900", className)}
       {...props}
     />
   );
