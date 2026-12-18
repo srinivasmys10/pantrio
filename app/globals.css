@@ -64,7 +64,7 @@
   --color-zinc-200: #d9dfdf;
   --color-zinc-300: #bcc5c5;
   --color-zinc-400: #929d9d;
-  --color-zinc-500: #6e7a7a;
+  --color-zinc-500: #626d6d;
   --color-zinc-600: #556060;
   --color-zinc-700: #424b4b;
   --color-zinc-800: #2c3333;
@@ -82,16 +82,106 @@
 }
 :root.dark {
   color-scheme: dark; /* native scrollbars, date pickers and form controls */
+  /* The mid grey is for secondary text on light surfaces; on dark surfaces it needs the lighter step. */
+  --color-zinc-500: var(--color-zinc-400);
 }
 
 html {
   /* Taps respond straight away (no waiting to see if it's a double-tap zoom). Pinch zoom still works. */
   touch-action: manipulation;
+  /* Anchor links (e.g. /settings#household) don't hide under the sticky bars. */
+  scroll-padding-top: 5rem;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
   @apply bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100;
   -webkit-tap-highlight-color: transparent;
+  /* A stray wide child must never make the whole page scroll sideways on a phone. */
+  overflow-x: clip;
+  min-height: 100dvh;
+}
+
+::selection {
+  background-color: var(--color-emerald-200);
+  color: var(--color-emerald-950);
+}
+
+/* ---------------------------------------------------------------- accessibility */
+
+/*
+ * One visible focus style for everything that can be focused, including the many plain
+ * <button>s that don't use the Button component. Inputs with their own focus ring keep it.
+ */
+@layer base {
+  :where(a, button, summary, [role="button"], [role="tab"], [role="radio"], [role="checkbox"], [tabindex]):focus-visible {
+    outline: 2px solid var(--color-emerald-500);
+    outline-offset: 2px;
+  }
+  :where(input, select, textarea):focus-visible {
+    outline: 2px solid var(--color-emerald-500);
+    outline-offset: 2px;
+  }
+  /* The pointer shouldn't leave a ring behind after a tap on a phone. */
+  :where(button, [role="button"], [role="tab"], [role="radio"], [role="checkbox"]) {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Keyboard-only "skip to content" link, shown on the first Tab press. */
+.skip-link {
+  position: fixed;
+  top: max(0.75rem, env(safe-area-inset-top));
+  left: 0.75rem;
+  z-index: 100;
+  transform: translateY(-200%);
+  border-radius: 0.75rem;
+  background: var(--color-emerald-700);
+  color: #fff;
+  padding: 0.6rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+  transition: transform 120ms ease;
+}
+.skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+/* Screen-reader-only text (Tailwind's sr-only, kept here for plain CSS use). */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/*
+ * Respect the device's "reduce motion" setting: CSS animations and transitions finish at once,
+ * and framer-motion is told the same via <MotionConfig reducedMotion="user">.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Windows High Contrast / forced colours: keep controls visible when the palette is replaced. */
+@media (forced-colors: active) {
+  :where(a, button, input, select, textarea, [role="dialog"], [role="tab"], [role="checkbox"]) {
+    border: 1px solid CanvasText;
+  }
 }
 
 /* Scrolling to the end of a sheet or dialog stops there instead of carrying on to the page behind. */

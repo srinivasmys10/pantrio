@@ -50,18 +50,19 @@ export function SyncStatus({ className }: { className?: string }) {
       type="button"
       title={view.hint}
       aria-live="polite"
+      aria-label={`${view.text}. ${view.hint}`}
       disabled={!online || busy}
       onClick={() => {
         requestSync();
         kickReceiptQueue();
       }}
       className={cn(
-        "inline-flex h-8 min-w-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition disabled:cursor-default",
+        "inline-flex h-9 min-w-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition disabled:cursor-default",
         view.tone,
         className,
       )}
     >
-      <Icon className={cn("size-3.5 shrink-0", busy && "animate-spin")} />
+      <Icon className={cn("size-3.5 shrink-0", busy && "animate-spin")} aria-hidden />
       <span className="truncate">{view.text}</span>
     </button>
   );

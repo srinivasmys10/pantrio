@@ -26,13 +26,13 @@ export function ThemeSwitch({ compact = false, className }: { compact?: boolean;
             title={compact ? (value === "system" ? "Auto: match this device" : `${label} mode`) : undefined}
             onClick={() => setThemePref(value)}
             className={cn(
-              "flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition",
+              "flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition",
               active
                 ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-700 dark:text-zinc-50"
                 : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200",
             )}
           >
-            <Icon className="size-4" />
+            <Icon className="size-4" aria-hidden />
             {!compact && label}
           </button>
         );
@@ -52,11 +52,11 @@ export function ThemeToggle({ className }: { className?: string }) {
       aria-label={`Switch to ${next} mode`}
       title={`Switch to ${next} mode`}
       className={cn(
-        "grid size-10 place-items-center rounded-full text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900",
+        "grid size-11 place-items-center rounded-full text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900",
         className,
       )}
     >
-      {resolved === "dark" ? <Sun className="size-5" /> : <Moon className="size-5" />}
+      {resolved === "dark" ? <Sun className="size-5" aria-hidden /> : <Moon className="size-5" aria-hidden />}
     </button>
   );
 }

@@ -216,7 +216,7 @@ export function DictateRecipeSheet({
             placeholder="e.g. My mum's dal. Serves four. You need a cup of red lentils, an onion, two cloves of garlic, a teaspoon each of cumin and turmeric… Fry the onion in a bit of oil until soft, then…"
             className={cn(fieldClass, "h-auto resize-y py-2.5 leading-relaxed")}
           />
-          {dictation.interim && <p className="mt-1.5 text-sm italic text-zinc-400">{dictation.interim}…</p>}
+          {dictation.interim && <p className="mt-1.5 text-sm italic text-zinc-500">{dictation.interim}…</p>}
           {!dictation.supported && (
             <p className="mt-1.5 flex items-start gap-1.5 text-xs text-zinc-500">
               <Keyboard className="mt-0.5 size-3.5 shrink-0" />

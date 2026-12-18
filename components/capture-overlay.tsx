@@ -20,7 +20,7 @@ import { FoodDisc, ItemPhoto } from "./item-photo";
 import { requestDictation } from "./dictate-recipe";
 import { requestPhotoRecipe } from "./photo-recipe";
 import { PlanPreview } from "./plan-preview";
-import { FADE, SHEET_IN, SHEET_OUT, useSheetBehaviour } from "./sheet";
+import { FADE, SHEET_IN, SHEET_OUT, useFocusTrap, useSheetBehaviour } from "./sheet";
 import { Button } from "./ui";
 
 import type { CaptureMode } from "./capture";
@@ -36,6 +36,7 @@ export function CaptureOverlay({ mode, onMode, onClose }: { mode: CaptureMode; o
   const { openItem } = useItemDialog();
 
   const present = useSheetBehaviour(onClose); // page behind doesn't scroll; Escape closes
+  const trap = useFocusTrap<HTMLDivElement>(present);
 
   return (
     <>
@@ -46,15 +47,19 @@ export function CaptureOverlay({ mode, onMode, onClose }: { mode: CaptureMode; o
         exit={{ opacity: 0 }}
         transition={FADE}
         onClick={onClose}
+        aria-hidden
       />
       <motion.div
+        ref={trap}
         role="dialog"
+        aria-modal="true"
         aria-label="Add to Pantrio"
+        tabIndex={-1}
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0, transition: SHEET_IN }}
         exit={{ opacity: 0, y: 20, transition: SHEET_OUT }}
         className={cn(
-          "fixed inset-0 z-[60] flex flex-col bg-zinc-950 text-white md:inset-y-8 md:left-1/2 md:w-[600px] md:-translate-x-1/2 md:overflow-hidden md:rounded-3xl md:shadow-2xl",
+          "fixed inset-0 z-[60] flex flex-col bg-zinc-950 text-white outline-none md:inset-y-8 md:left-1/2 md:w-[600px] md:-translate-x-1/2 md:overflow-hidden md:rounded-3xl md:shadow-2xl",
           !present && "pointer-events-none",
         )}
       >
@@ -75,7 +80,12 @@ export function CaptureOverlay({ mode, onMode, onClose }: { mode: CaptureMode; o
           </button>
         </div>
 
-        <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto overscroll-contain px-5 py-3">
+        <div
+          id="capture-panel"
+          role="tabpanel"
+          aria-labelledby={`capture-tab-${mode}`}
+          className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto overscroll-contain px-5 py-3"
+        >
           {mode === "receipt" && <ReceiptMode onClose={onClose} />}
           {mode === "barcode" && <BarcodeMode onClose={onClose} />}
           {mode === "voice" && <VoiceMode onClose={onClose} onType={() => onMode("type")} />}
@@ -83,14 +93,29 @@ export function CaptureOverlay({ mode, onMode, onClose }: { mode: CaptureMode; o
         </div>
 
         <div className="flex justify-center px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
-          <div role="tablist" className="flex gap-1 rounded-full bg-white/10 p-1">
-            {MODES.map(({ id, label, icon: Icon }) => (
+          <div role="tablist" aria-label="How to add" className="flex gap-1 rounded-full bg-white/10 p-1">
+            {MODES.map(({ id, label, icon: Icon }, i) => (
               <button
                 key={id}
+                id={`capture-tab-${id}`}
                 type="button"
                 role="tab"
                 aria-selected={mode === id}
+                aria-controls="capture-panel"
+                tabIndex={mode === id ? 0 : -1}
                 onClick={() => onMode(id)}
+                onKeyDown={(e) => {
+                  const last = MODES.length - 1;
+                  let next = -1;
+                  if (e.key === "ArrowRight") next = i === last ? 0 : i + 1;
+                  else if (e.key === "ArrowLeft") next = i === 0 ? last : i - 1;
+                  else if (e.key === "Home") next = 0;
+                  else if (e.key === "End") next = last;
+                  if (next < 0) return;
+                  e.preventDefault();
+                  onMode(MODES[next].id);
+                  e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+                }}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-bold transition",
                   mode === id ? "bg-white text-zinc-900" : "text-white/70 hover:text-white",
@@ -240,7 +265,8 @@ function BarcodeMode({ onClose }: { onClose: () => void }) {
           value={manual}
           onChange={(e) => setManual(e.target.value)}
           placeholder="Or type the barcode number"
-          className="h-11 min-w-0 flex-1 rounded-xl bg-white/10 px-3 text-base text-white outline-none placeholder:text-white/40 focus:bg-white/15"
+          aria-label="Barcode number"
+          className="h-11 min-w-0 flex-1 rounded-xl bg-white/10 px-3 text-base text-white outline-none placeholder:text-white/50 focus:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
         />
         <Button type="submit" disabled={manual.replace(/\D/g, "").length < 6}>
           Look up
@@ -536,7 +562,8 @@ function TypeMode({ onClose }: { onClose: () => void }) {
         onChange={(e) => setText(e.target.value)}
         enterKeyHint="go"
         placeholder="add 2 avocados · finished the milk"
-        className="h-14 rounded-2xl bg-white px-4 text-lg font-bold text-zinc-900 outline-none placeholder:font-normal placeholder:text-zinc-400"
+        aria-label="Tell Pantrio what you did"
+        className="h-14 rounded-2xl bg-white px-4 text-lg font-bold text-zinc-900 outline-none placeholder:font-normal placeholder:text-zinc-500"
       />
       <div className="flex flex-wrap gap-2">
         {EXAMPLES.map((ex) => (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { m as motion, useIsPresent, type Transition } from "framer-motion";
 import { X } from "lucide-react";
@@ -15,6 +15,80 @@ export const FADE: Transition = { duration: 0.15 };
 
 /* Open sheets, newest last. Escape closes only the top one (e.g. Edit on top of a recipe). */
 const open: symbol[] = [];
+
+const FOCUSABLE =
+  'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+
+/**
+ * Keeps keyboard and screen-reader focus inside an open sheet/dialog, and gives it back to
+ * whatever opened it when it closes. Without this, Tab walks into the page behind a modal
+ * (which is still visible on laptops) and screen readers can read content that isn't reachable.
+ *
+ * Attach the returned ref to the dialog element; give that element `tabIndex={-1}` so it can
+ * hold focus when it has nothing focusable inside.
+ */
+export function useFocusTrap<T extends HTMLElement>(active: boolean): RefObject<T | null> {
+  const ref = useRef<T>(null);
+  const restore = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!active) return;
+    const node = ref.current;
+    if (!node) return;
+
+    restore.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    const focusable = () =>
+      Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+        (el) =>
+          el.tabIndex >= 0 &&
+          el.getClientRects().length > 0 &&
+          !el.closest('[aria-hidden="true"], [inert]') &&
+          getComputedStyle(el).visibility !== "hidden",
+      );
+
+    // Children often focus their first input themselves (autofocus); only step in when focus
+    // is still outside the dialog. rAF lets those effects run first.
+    const raf = requestAnimationFrame(() => {
+      if (!node.isConnected || node.contains(document.activeElement)) return;
+      const first = focusable()[0];
+      (first ?? node).focus({ preventScroll: true });
+    });
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      const list = focusable();
+      if (!list.length) {
+        e.preventDefault();
+        node.focus({ preventScroll: true });
+        return;
+      }
+      const first = list[0];
+      const last = list[list.length - 1];
+      const at = document.activeElement;
+      if (e.shiftKey && (at === first || at === node || !node.contains(at))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (at === last || !node.contains(at))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener("keydown", onKeyDown, true);
+      const back = restore.current;
+      // Only restore if focus hasn't already moved somewhere meaningful (e.g. the next sheet).
+      if (back?.isConnected && (document.activeElement === document.body || node.contains(document.activeElement))) {
+        back.focus({ preventScroll: true });
+      }
+    };
+  }, [active]);
+
+  return ref;
+}
 
 /**
  * For anything that covers the page (sheets, dialogs, the + screen, the command bar):
@@ -65,6 +139,7 @@ export function Sheet({
   className?: string;
 }) {
   const present = useSheetBehaviour(onClose);
+  const trap = useFocusTrap<HTMLDivElement>(present);
   if (typeof document === "undefined") return null;
 
   return createPortal(
@@ -75,15 +150,17 @@ export function Sheet({
       exit={{ opacity: 0 }}
       transition={FADE}
     >
-      <div className="absolute inset-0 bg-zinc-950/45" onClick={onClose} />
+      <div className="absolute inset-0 bg-zinc-950/45" onClick={onClose} aria-hidden />
       <motion.div
+        ref={trap}
         role="dialog"
         aria-modal="true"
         aria-label={label}
+        tabIndex={-1}
         initial={{ y: 32, opacity: 0 }}
         animate={{ y: 0, opacity: 1, transition: SHEET_IN }}
         exit={{ y: 32, opacity: 0, transition: SHEET_OUT }}
-        className={cn("relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-w-lg sm:rounded-3xl dark:bg-zinc-900", className)}
+        className={cn("relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl outline-none sm:max-w-lg sm:rounded-3xl dark:bg-zinc-900", className)}
       >
         {children}
       </motion.div>

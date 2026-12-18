@@ -197,9 +197,10 @@ export default function SpendingPage() {
           <button
             key={p.id}
             type="button"
+            aria-pressed={period === p.id}
             onClick={() => setPeriod(p.id)}
             className={cn(
-              "shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium transition",
+              "min-h-9 shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium transition",
               period === p.id
                 ? "border-emerald-600 bg-emerald-600 text-white"
                 : "border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300",
@@ -214,7 +215,7 @@ export default function SpendingPage() {
       <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         <Kpi icon={Wallet} label="Spent" value={formatMoney(stats.total)} tint="bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">
           {stats.change !== null ? (
-            <span className={cn("inline-flex items-center gap-0.5", stats.change > 0 ? "text-rose-600" : "text-emerald-600")}>
+            <span className={cn("inline-flex items-center gap-0.5", stats.change > 0 ? "text-rose-700 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400")}>
               {stats.change > 0 ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}
               {Math.round(Math.abs(stats.change) * 100)}% {range.compareLabel}
             </span>
@@ -254,7 +255,7 @@ export default function SpendingPage() {
                 rows={stats.stores.slice(0, 8).map((r) => ({
                   ...r,
                   label: r.key || "Store not recorded",
-                  lead: <Store className="size-4 text-zinc-400" />,
+                  lead: <Store className="size-4 text-zinc-500" />,
                 }))}
               />
             </Card>
@@ -353,7 +354,7 @@ function MonthlyBars({ months }: { months: { key: string; label: string; long: s
             <button
               key={m.key}
               type="button"
-              aria-label={`${m.long}: ${formatMoney(m.amount)}`}
+              aria-label={`${m.label}: ${m.long}, ${formatMoney(m.amount)}`}
               onMouseEnter={() => setHover(m.key)}
               onFocus={() => setHover(m.key)}
               onClick={() => setHover(m.key)}
@@ -370,7 +371,7 @@ function MonthlyBars({ months }: { months: { key: string; label: string; long: s
                   )}
                 />
               </span>
-              <span className={cn("text-[10px] sm:text-xs", m.active ? "font-medium text-zinc-700 dark:text-zinc-300" : "text-zinc-400")}>{m.label}</span>
+              <span className={cn("text-[10px] sm:text-xs", m.active ? "font-medium text-zinc-700 dark:text-zinc-300" : "text-zinc-500")}>{m.label}</span>
             </button>
           );
         })}
@@ -420,12 +421,16 @@ function PriceHistoryCard({ rows, onOpen }: { rows: PriceRow[]; onOpen: (item: I
           <p className="text-xs text-zinc-500">Biggest recent price changes first. Tap an item for its full history.</p>
         </div>
         <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
+          <label htmlFor="price-search" className="sr-only">
+            Find an item in the price history
+          </label>
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-500" aria-hidden />
           <input
+            id="price-search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Find an item…"
-            className="h-10 w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-base outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 sm:text-sm dark:border-zinc-800 dark:bg-zinc-900"
+            className="h-10 w-full rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-base outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 sm:text-sm dark:border-zinc-800 dark:bg-zinc-900"
           />
         </div>
       </div>
@@ -452,12 +457,12 @@ function PriceHistoryCard({ rows, onOpen }: { rows: PriceRow[]; onOpen: (item: I
                   <span className="block font-semibold tabular-nums">{formatMoney(r.last.unit_price)}</span>
                   <span className="block text-xs">
                     {r.change !== null ? (
-                      <span className={cn("inline-flex items-center gap-0.5 font-medium", up ? "text-rose-600" : "text-emerald-600")}>
+                      <span className={cn("inline-flex items-center gap-0.5 font-medium", up ? "text-rose-700 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400")}>
                         {up ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}
                         {Math.max(1, Math.round(Math.abs(r.change) * 100))}%
                       </span>
                     ) : (
-                      <span className="text-zinc-400">{formatShortDate(r.last.purchased_on)}</span>
+                      <span className="text-zinc-500">{formatShortDate(r.last.purchased_on)}</span>
                     )}
                   </span>
                 </span>
@@ -480,7 +485,7 @@ function PriceHistoryCard({ rows, onOpen }: { rows: PriceRow[]; onOpen: (item: I
         </ul>
       )}
       {!query.trim() && filtered.length > 8 && (
-        <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-2 text-sm font-medium text-emerald-600">
+        <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-2 text-sm font-medium text-emerald-600 dark:text-emerald-400">
           {showAll ? "Show less" : `Show all ${filtered.length} items`}
         </button>
       )}
@@ -523,7 +528,7 @@ function TripsCard({
                   </span>
                 </span>
                 <span className="shrink-0 font-semibold tabular-nums">{formatMoney(t.total)}</span>
-                <ChevronDown className={cn("size-4 shrink-0 text-zinc-400 transition", expanded && "rotate-180")} />
+                <ChevronDown className={cn("size-4 shrink-0 text-zinc-500 transition", expanded && "rotate-180")} />
               </button>
               {expanded && (
                 <ul className="mb-3 ml-[3.25rem] space-y-1.5 text-sm">
@@ -548,7 +553,7 @@ function TripsCard({
         })}
       </ul>
       {trips.length > 6 && (
-        <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-1 text-sm font-medium text-emerald-600">
+        <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-1 text-sm font-medium text-emerald-600 dark:text-emerald-400">
           {showAll ? "Show less" : `Show all ${trips.length} trips`}
         </button>
       )}

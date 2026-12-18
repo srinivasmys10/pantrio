@@ -201,7 +201,7 @@ function JoinScreen() {
         <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-zinc-100 text-3xl dark:bg-zinc-800">🔑</span>
         <h1 className="mt-4 text-xl font-semibold">Join a household</h1>
         {code ? (
-          <p className="mt-1 text-sm text-rose-600">{error ?? "We couldn't find that invite. Check the code, or ask for a new one."}</p>
+          <p className="mt-1 text-sm text-rose-700 dark:text-rose-400">{error ?? "We couldn't find that invite. Check the code, or ask for a new one."}</p>
         ) : (
           <p className="mt-1 text-sm text-zinc-500">Enter the invite code you were sent.</p>
         )}

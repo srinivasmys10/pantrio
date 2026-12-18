@@ -130,10 +130,27 @@ export default function CheckInPage() {
       </div>
 
       {!done && cards.length > 0 && (
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+        <div
+          className="mt-3 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
+          role="progressbar"
+          aria-label="Quick check progress"
+          aria-valuemin={0}
+          aria-valuemax={cards.length}
+          aria-valuenow={index}
+        >
           <div className="h-full rounded-full bg-sky-500 transition-all" style={{ width: `${(index / cards.length) * 100}%` }} />
         </div>
       )}
+
+      <p className="sr-only" role="status">
+        {current
+          ? `${current.name}: ${QUESTION[
+              stockOf(current).tracking === "staple" && stockOf(current).check !== "stale"
+                ? "level"
+                : (stockOf(current).check ?? "probably")
+            ]}`
+          : ""}
+      </p>
 
       {deck === null ? (
         <div className="mt-6 h-[25rem] animate-pulse rounded-3xl bg-zinc-200/60 dark:bg-zinc-800/60" />
@@ -192,7 +209,7 @@ export default function CheckInPage() {
               <Check className="size-7" strokeWidth={2.5} />
             </RoundButton>
           </div>
-          <p className="mt-4 hidden text-center text-xs text-zinc-400 md:block">Keyboard: ← finished · → still have · ↓ skip · Backspace undo</p>
+          <p className="mt-4 hidden text-center text-xs text-zinc-500 md:block">Keyboard: ← finished · → still have · ↓ skip · Backspace undo</p>
         </>
       )}
     </div>
@@ -233,13 +250,13 @@ function SwipeCard({ item, dir, onAnswer }: { item: Item; dir: number; onAnswer:
     >
       <motion.span
         style={{ opacity: finishedOpacity }}
-        className="pointer-events-none absolute left-5 top-5 -rotate-12 rounded-lg border-2 border-rose-500 px-2 py-0.5 text-sm font-bold uppercase tracking-wider text-rose-500"
+        className="pointer-events-none absolute left-5 top-5 -rotate-12 rounded-lg border-2 border-rose-700 px-2 py-0.5 text-sm font-bold uppercase tracking-wider text-rose-700 dark:border-rose-400 dark:text-rose-400"
       >
         Finished
       </motion.span>
       <motion.span
         style={{ opacity: haveOpacity }}
-        className="pointer-events-none absolute right-5 top-5 rotate-12 rounded-lg border-2 border-emerald-500 px-2 py-0.5 text-sm font-bold uppercase tracking-wider text-emerald-500"
+        className="pointer-events-none absolute right-5 top-5 rotate-12 rounded-lg border-2 border-emerald-700 px-2 py-0.5 text-sm font-bold uppercase tracking-wider text-emerald-700 dark:border-emerald-400 dark:text-emerald-400"
       >
         Still have
       </motion.span>
@@ -259,7 +276,7 @@ function SwipeCard({ item, dir, onAnswer }: { item: Item; dir: number; onAnswer:
       {isStaple && (
         <div onPointerDownCapture={(e) => e.stopPropagation()}>
           <LevelButtons value={null} suggested={suggested} onChange={(v) => onAnswer(v <= 0 ? "finished" : "have", v)} />
-          <p className="mt-2 text-center text-xs text-zinc-400">Swipe right to keep “{levelLabel(suggested ?? 0.25)}”</p>
+          <p className="mt-2 text-center text-xs text-zinc-500">Swipe right to keep “{levelLabel(suggested ?? 0.25)}”</p>
         </div>
       )}
     </motion.div>
@@ -280,7 +297,7 @@ function RoundButton({
   children: ReactNode;
 }) {
   const tones = {
-    rose: "text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10",
+    rose: "text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10",
     emerald: "text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-500/10",
     zinc: "text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800",
   };

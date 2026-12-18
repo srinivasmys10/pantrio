@@ -21,12 +21,13 @@ import { ItemPhoto } from "./item-photo";
 import { requestDictation } from "./dictate-recipe";
 import { requestPhotoRecipe } from "./photo-recipe";
 import { PlanPreview } from "./plan-preview";
-import { FADE, useSheetBehaviour } from "./sheet";
+import { FADE, useFocusTrap, useSheetBehaviour } from "./sheet";
 
 type Option = { id: string; label: string; hint?: string; icon?: LucideIcon; item?: Item; run: () => void };
 
 export function CommandBar({ initial, onClose }: { initial: string; onClose: () => void }) {
   const present = useSheetBehaviour(onClose); // page behind doesn't scroll; Escape closes
+  const trap = useFocusTrap<HTMLDivElement>(present);
   const router = useRouter();
   const { openItem } = useItemDialog();
   const { openCapture } = useCapture();
@@ -142,16 +143,20 @@ export function CommandBar({ initial, onClose }: { initial: string; onClose: () 
         exit={{ opacity: 0 }}
         transition={FADE}
         onClick={onClose}
+        aria-hidden
       />
       <motion.div
+        ref={trap}
         role="dialog"
+        aria-modal="true"
         aria-label="Ask or do anything"
+        tabIndex={-1}
         initial={{ opacity: 0, y: -8 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -8 }}
         transition={{ duration: 0.12 }}
         className={cn(
-          "fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[71] mx-auto max-w-xl overflow-hidden rounded-3xl bg-white shadow-2xl dark:bg-zinc-900 md:top-20",
+          "fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[71] mx-auto max-w-xl overflow-hidden rounded-3xl bg-white shadow-2xl outline-none dark:bg-zinc-900 md:top-20",
           !present && "pointer-events-none",
         )}
       >
@@ -162,7 +167,8 @@ export function CommandBar({ initial, onClose }: { initial: string; onClose: () 
         ) : (
           <>
             <label className="flex items-center gap-3 border-b border-zinc-100 px-4 dark:border-zinc-800">
-              {busy ? <LoaderCircle className="size-5 animate-spin text-zinc-400" /> : <Search className="size-5 text-zinc-400" />}
+              {busy ? <LoaderCircle className="size-5 animate-spin text-zinc-500" /> : <Search className="size-5 text-zinc-500" />}
+              <span className="sr-only">Search or type a command</span>
               <input
                 ref={input}
                 value={q}
@@ -171,20 +177,28 @@ export function CommandBar({ initial, onClose }: { initial: string; onClose: () 
                 placeholder="Do I have rice? · add 2 avocados · freezer"
                 autoComplete="off"
                 enterKeyHint="go"
-                className="h-14 min-w-0 flex-1 bg-transparent text-base font-semibold outline-none placeholder:font-normal placeholder:text-zinc-400"
+                role="combobox"
+                aria-expanded={options.length > 0}
+                aria-controls="command-options"
+                aria-autocomplete="list"
+                aria-activedescendant={options.length ? `command-option-${sel}` : undefined}
+                className="h-14 min-w-0 flex-1 bg-transparent text-base font-semibold outline-none placeholder:font-normal placeholder:text-zinc-500 focus-visible:outline-none"
               />
-              <kbd className="hidden rounded-md border border-zinc-200 px-1.5 text-xs text-zinc-400 sm:block dark:border-zinc-700">Esc</kbd>
+              <kbd className="hidden rounded-md border border-zinc-200 px-1.5 text-xs text-zinc-500 sm:block dark:border-zinc-700">Esc</kbd>
             </label>
 
             <div className="max-h-[min(60vh,460px)] overflow-y-auto p-2">
               {showAnswer && answer && <AnswerCard answer={answer} className="m-1 mb-2" />}
-              <ul role="listbox">
+              <ul role="listbox" id="command-options" aria-label="Suggestions">
                 {options.map((o, i) => {
                   const Icon = o.icon;
                   return (
-                    <li key={o.id} role="option" aria-selected={i === sel}>
+                    <li key={o.id} role="presentation">
                       <button
                         type="button"
+                        role="option"
+                        id={`command-option-${i}`}
+                        aria-selected={i === sel}
                         onMouseEnter={() => setSel(i)}
                         onClick={() => o.run()}
                         className={cn(
@@ -194,7 +208,7 @@ export function CommandBar({ initial, onClose }: { initial: string; onClose: () 
                       >
                         {o.item ? <ItemPhoto item={o.item} size={30} /> : Icon ? <Icon className="size-[18px] shrink-0 text-emerald-600" /> : null}
                         <span className="min-w-0 flex-1 truncate">{o.label}</span>
-                        {o.hint && <span className="text-xs font-normal text-zinc-400">{o.hint}</span>}
+                        {o.hint && <span className="text-xs font-normal text-zinc-500">{o.hint}</span>}
                       </button>
                     </li>
                   );

@@ -350,14 +350,14 @@ function ScanScreen() {
                 <h1 className="text-2xl font-semibold tracking-tight">Check your items</h1>
                 <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-500">
                   <label className="flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white py-1 pl-2.5 pr-3 focus-within:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900">
-                    <Store className="size-3.5 shrink-0 text-zinc-400" />
+                    <Store className="size-3.5 shrink-0 text-zinc-500" />
                     <input
                       aria-label="Store"
                       list="pp-review-stores"
                       value={meta.store ?? ""}
                       placeholder="Add store"
                       onChange={(e) => setMeta((m) => ({ ...m, store: e.target.value || null }))}
-                      className="w-32 bg-transparent text-sm font-medium text-zinc-800 outline-none placeholder:font-normal placeholder:text-zinc-400 dark:text-zinc-100"
+                      className="w-32 bg-transparent text-sm font-medium text-zinc-800 outline-none placeholder:font-normal placeholder:text-zinc-500 dark:text-zinc-100"
                     />
                   </label>
                   <datalist id="pp-review-stores">
@@ -371,13 +371,13 @@ function ScanScreen() {
                 <div className="mt-1 flex flex-wrap gap-x-4">
                   <button
                     type="button"
-                    className="text-sm font-medium text-emerald-600"
+                    className="text-sm font-medium text-emerald-600 dark:text-emerald-400"
                     onClick={() => setRows((rs) => rs.map((r) => ({ ...r, include: selected.length !== rs.length })))}
                   >
                     {selected.length === rows.length ? "Deselect all" : "Select all"}
                   </button>
                   {queuedId && (
-                    <button type="button" className="inline-flex items-center gap-1 text-sm font-medium text-rose-600" onClick={discardQueued}>
+                    <button type="button" className="inline-flex items-center gap-1 text-sm font-medium text-rose-700 dark:text-rose-400" onClick={discardQueued}>
                       <Trash2 className="size-3.5" /> Discard receipt
                     </button>
                   )}
@@ -442,9 +442,9 @@ function ScanScreen() {
                               patch(r.key, { name: r.suggested });
                             }
                           }}
-                          className="min-w-0 flex-1 bg-transparent py-1 text-base font-medium outline-none placeholder:font-normal placeholder:text-zinc-400"
+                          className="min-w-0 flex-1 bg-transparent py-1 text-base font-medium outline-none placeholder:font-normal placeholder:text-zinc-500"
                         />
-                        <Pencil className="size-3.5 shrink-0 text-zinc-400 transition group-focus-within:opacity-0" aria-hidden />
+                        <Pencil className="size-3.5 shrink-0 text-zinc-500 transition group-focus-within:opacity-0" aria-hidden />
                       </label>
                       <div className="flex shrink-0 items-center rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-800">
                         <button type="button" aria-label="Decrease" className="grid size-7 place-items-center rounded-full" onClick={() => patch(r.key, { quantity: Math.max(0.01, r.quantity - 1) })}>
@@ -457,7 +457,7 @@ function ScanScreen() {
                       </div>
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-2 pl-8 text-xs">
-                      <span className="max-w-full truncate font-mono text-zinc-400">{r.raw_text}</span>
+                      <span className="max-w-full truncate font-mono text-zinc-500">{r.raw_text}</span>
                       <MiniSelect value={r.location} onChange={(v) => patch(r.key, { location: v as StorageLocation })} options={LOCATIONS.map((l) => [l, LOCATION_LABEL[l]])} />
                       <MiniSelect value={r.category} onChange={(v) => patch(r.key, { category: v })} options={CATEGORIES.map((c) => [c, c])} />
                       {have && <Badge tone="emerald">{restockText(have)}</Badge>}

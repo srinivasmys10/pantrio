@@ -261,7 +261,7 @@ export function WeekPlan() {
               <span className="block truncate font-display text-lg font-bold leading-tight">{weekLabel(start)}</span>
             </span>
             <span className="shrink-0 text-sm font-semibold text-emerald-700 dark:text-emerald-400">{calOpen ? "Close" : "Change"}</span>
-            <ChevronDown className={cn("size-5 shrink-0 text-zinc-400 transition-transform", calOpen && "rotate-180")} aria-hidden />
+            <ChevronDown className={cn("size-5 shrink-0 text-zinc-500 transition-transform", calOpen && "rotate-180")} aria-hidden />
           </button>
           <WeekCalendar
             id="week-calendar"
@@ -419,9 +419,9 @@ function DayRow({
         isToday ? "border-emerald-500/70 ring-2 ring-emerald-500/15" : "border-zinc-200/80 dark:border-zinc-800",
       )}
     >
-      <div className={cn("flex items-center gap-2 sm:w-20 sm:shrink-0 sm:flex-col sm:items-start sm:gap-1", past && "opacity-60")}>
+      <div className="flex items-center gap-2 sm:w-20 sm:shrink-0 sm:flex-col sm:items-start sm:gap-1">
         <p className={cn("text-sm font-bold uppercase tracking-wide", isToday ? "text-emerald-700 dark:text-emerald-400" : "text-zinc-500")}>{weekday}</p>
-        <p className="font-display text-xl font-bold leading-none sm:text-2xl">{date}</p>
+        <p className={cn("font-display text-xl font-bold leading-none sm:text-2xl", past && "text-zinc-500")}>{date}</p>
         {isToday && <Badge tone="emerald">Today</Badge>}
       </div>
 
@@ -441,11 +441,11 @@ function DayRow({
           </ul>
         )}
         <div className={cn("flex items-center gap-2", entries.length > 0 && "mt-2")}>
-          {entries.length === 0 && <span className="text-sm text-zinc-400 dark:text-zinc-500">Nothing planned</span>}
+          {entries.length === 0 && <span className="text-sm text-zinc-500">Nothing planned</span>}
           <button
             type="button"
             onClick={onAdd}
-            aria-label={`Add a dish for ${long}`}
+            aria-label={`Add dish for ${long}`}
             className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-500/10"
           >
             <Plus className="size-4" /> Add dish
@@ -673,7 +673,7 @@ function AddDishSheet({
               </span>
             </p>
           )}
-          <div role="tablist" className="grid w-full grid-cols-4 rounded-xl bg-zinc-100 p-1 text-sm font-medium dark:bg-zinc-800">
+          <div role="tablist" aria-label="Add a dish from" className="grid w-full grid-cols-4 rounded-xl bg-zinc-100 p-1 text-sm font-medium dark:bg-zinc-800">
             {(
               [
                 ["saved", "Saved"],
@@ -681,15 +681,31 @@ function AddDishSheet({
                 ["new", "New dish"],
                 ["other", "Other"],
               ] as const
-            ).map(([id, label]) => (
+            ).map(([id, label], i) => (
               <button
                 key={id}
+                id={`dish-tab-${id}`}
                 type="button"
                 role="tab"
                 aria-selected={tab === id}
+                aria-controls="dish-panel"
+                tabIndex={tab === id ? 0 : -1}
                 onClick={() => switchTab(id)}
+                onKeyDown={(e) => {
+                  const last = 3;
+                  let next = -1;
+                  if (e.key === "ArrowRight") next = i === last ? 0 : i + 1;
+                  else if (e.key === "ArrowLeft") next = i === 0 ? last : i - 1;
+                  else if (e.key === "Home") next = 0;
+                  else if (e.key === "End") next = last;
+                  if (next < 0) return;
+                  e.preventDefault();
+                  const ids = ["saved", "ideas", "new", "other"] as const;
+                  switchTab(ids[next]);
+                  e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+                }}
                 className={cn(
-                  "truncate rounded-lg px-2 py-1.5 transition",
+                  "min-h-10 truncate rounded-lg px-2 py-1.5 transition",
                   tab === id ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100" : "text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300",
                 )}
               >
@@ -698,6 +714,7 @@ function AddDishSheet({
             ))}
           </div>
 
+          <div id="dish-panel" role="tabpanel" aria-labelledby={`dish-tab-${tab}`}>
           {tab === "other" ? (
             <div className="mt-4 space-y-4">
               <div className="grid grid-cols-2 gap-2">
@@ -807,7 +824,7 @@ function AddDishSheet({
           ) : (
             <div className="mt-4">
               <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-500" />
                 <Input
                   aria-label={tab === "saved" ? "Search saved recipes" : "Search recipe ideas"}
                   placeholder={tab === "saved" ? `Search ${saved.length} saved recipe${saved.length === 1 ? "" : "s"}` : `Search ${ideas.length} idea${ideas.length === 1 ? "" : "s"}`}
@@ -835,7 +852,7 @@ function AddDishSheet({
                   {shown.map((r) => {
                     const on = picked?.id === r.id;
                     return (
-                      <li key={r.id}>
+                      <li key={r.id} role="presentation">
                         <button
                           type="button"
                           role="option"
@@ -872,6 +889,7 @@ function AddDishSheet({
               )}
             </div>
           )}
+          </div>
 
           <div className="mt-5 space-y-4 border-t border-zinc-100 pt-4 dark:border-zinc-800">
             <MealPicker value={meals} onChange={setMeals} />
@@ -1127,7 +1145,7 @@ function ShopWeekSheet({ shop, fromDay, onClose }: { shop: WeekShopping; fromDay
                       <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-zinc-200 p-3 transition hover:border-zinc-300 dark:border-zinc-800 dark:hover:border-zinc-700">
                         <input type="checkbox" checked={on} onChange={() => toggle(l.key)} className="mt-0.5 size-5 shrink-0 accent-emerald-600" />
                         <span className="min-w-0 flex-1">
-                          <span className={cn("block font-semibold", !on && "text-zinc-400 line-through")}>{l.name}</span>
+                          <span className={cn("block font-semibold", !on && "text-zinc-500 line-through")}>{l.name}</span>
                           <span className="block text-xs text-zinc-500">
                             For {l.meals.join(", ")}
                             {l.amounts.length > 0 && ` · ${l.amounts.join(", ")}`}
@@ -1245,7 +1263,7 @@ function HeadsUp({
                 >
                   <span className="shrink-0 leading-none">{emojiFor(item.name, item.category)}</span>
                   <span className="min-w-0 truncate font-semibold">{item.name}</span>
-                  <span className={cn("shrink-0 text-xs", by === today ? "font-bold text-rose-600 dark:text-rose-400" : "text-amber-700 dark:text-amber-400")}>{when(by)}</span>
+                  <span className={cn("shrink-0 text-xs", by === today ? "font-bold text-rose-700 dark:text-rose-400" : "text-amber-700 dark:text-amber-400")}>{when(by)}</span>
                 </button>
               ))}
             </div>
@@ -1410,19 +1428,45 @@ function CookPicker({ members, value, onChange }: { members: Member[]; value: st
         ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200"
         : "border-zinc-200 text-zinc-600 hover:border-zinc-300 dark:border-zinc-700 dark:text-zinc-300",
     );
+  const people = members.map((m) => ({
+    id: m.user_id as string | null,
+    member: m,
+    label: m.user_id === uid ? "Me" : memberName(m).split(" ")[0],
+  }));
+  const options = [{ id: null as string | null, member: null, label: "Not decided" }, ...people];
   return (
     <div>
       <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-zinc-500">Who&apos;s cooking</p>
       <div role="radiogroup" aria-label="Who's cooking" className="flex flex-wrap gap-2">
-        <button type="button" role="radio" aria-checked={value === null} onClick={() => onChange(null)} className={cn(chip(value === null), "pl-3")}>
-          Not decided
-        </button>
-        {members.map((m) => (
-          <button key={m.user_id} type="button" role="radio" aria-checked={value === m.user_id} onClick={() => onChange(m.user_id)} className={chip(value === m.user_id)}>
-            <Avatar id={m.user_id} name={memberName(m)} className="size-6 text-[10px]" />
-            {m.user_id === uid ? "Me" : memberName(m).split(" ")[0]}
-          </button>
-        ))}
+        {options.map((o, i) => {
+          const on = value === o.id;
+          return (
+            <button
+              key={o.id ?? "anyone"}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              tabIndex={on ? 0 : -1}
+              onClick={() => onChange(o.id)}
+              onKeyDown={(e) => {
+                const last = options.length - 1;
+                let next = -1;
+                if (e.key === "ArrowRight" || e.key === "ArrowDown") next = i === last ? 0 : i + 1;
+                else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = i === 0 ? last : i - 1;
+                else if (e.key === "Home") next = 0;
+                else if (e.key === "End") next = last;
+                if (next < 0) return;
+                e.preventDefault();
+                onChange(options[next].id);
+                e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
+              }}
+              className={cn(chip(on), "min-h-10", o.member ? "" : "pl-3")}
+            >
+              {o.member && <Avatar id={o.member.user_id} name={memberName(o.member)} className="size-6 text-[10px]" />}
+              {o.label}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -1450,7 +1494,7 @@ function MealPicker({ value, onChange }: { value: Meal[]; onChange: (m: Meal[]) 
               aria-pressed={on}
               onClick={() => toggle(m)}
               className={cn(
-                "rounded-full border px-3.5 py-1.5 text-sm font-semibold transition",
+                "min-h-10 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition",
                 on
                   ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200"
                   : "border-zinc-200 text-zinc-600 hover:border-zinc-300 dark:border-zinc-700 dark:text-zinc-300",

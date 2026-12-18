@@ -170,8 +170,8 @@ export default function ShoppingPage() {
           <p className="mt-1 text-sm text-zinc-500">Tap to tick off in the store. Finished items are added for you.</p>
         </div>
         {toBuy.length > 0 && (
-          <Button variant="secondary" onClick={share}>
-            <Share2 className="size-4" /> <span className="hidden sm:inline">Share</span>
+          <Button variant="secondary" onClick={share} aria-label="Share shopping list">
+            <Share2 className="size-4" aria-hidden /> <span className="hidden sm:inline">Share</span>
           </Button>
         )}
       </div>
@@ -190,7 +190,11 @@ export default function ShoppingPage() {
       </Link>
 
       <form onSubmit={addTyped} className="flex gap-2">
+        <label htmlFor="add-to-list" className="sr-only">
+          Add something to your shopping list
+        </label>
         <Input
+          id="add-to-list"
           list="pp-list-items"
           placeholder="Add something… e.g. milk"
           value={text}
@@ -204,8 +208,8 @@ export default function ShoppingPage() {
             <option key={i.id} value={i.name} />
           ))}
         </datalist>
-        <Button type="submit" size="lg" disabled={!text.trim()}>
-          <Plus className="size-5" /> <span className="hidden sm:inline">Add</span>
+        <Button type="submit" size="lg" disabled={!text.trim()} aria-label="Add to list">
+          <Plus className="size-5" aria-hidden /> <span className="hidden sm:inline">Add</span>
         </Button>
       </form>
 
@@ -353,7 +357,7 @@ export default function ShoppingPage() {
 function SectionTitle({ title, count, className }: { title: string; count: number; className?: string }) {
   return (
     <h2 className={cn("mb-2.5 text-sm font-semibold text-zinc-700 dark:text-zinc-300", className)}>
-      {title} <span className="font-normal text-zinc-400">{count}</span>
+      {title} <span className="font-normal text-zinc-500">{count}</span>
     </h2>
   );
 }
@@ -411,7 +415,7 @@ function EntryRow({
           aria-label={entry.checked ? `Untick ${entry.name}` : `Tick off ${entry.name}`}
           onClick={onToggle}
           className={cn(
-            "grid size-7 shrink-0 place-items-center rounded-full border-2 transition active:scale-90",
+            "grid size-8 shrink-0 place-items-center rounded-full border-2 transition active:scale-90",
             entry.checked ? "border-emerald-600 bg-emerald-600 text-white" : "border-zinc-300 hover:border-emerald-500 dark:border-zinc-600",
           )}
         >
@@ -420,7 +424,7 @@ function EntryRow({
         <button type="button" onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-3 py-1 text-left">
           <span className={cn("text-2xl", entry.checked && "opacity-50")}>{emojiFor(entry.name, item?.category)}</span>
           <span className="min-w-0">
-            <span className={cn("flex items-center gap-1.5 font-medium", entry.checked && "text-zinc-400 line-through")}>
+            <span className={cn("flex items-center gap-1.5 font-medium", entry.checked && "text-zinc-500 line-through")}>
               <span className="truncate">
                 {entry.name}
                 {entry.checked && qty > 1 && ` ×${formatQty(qty)}`}
@@ -439,12 +443,12 @@ function EntryRow({
         </button>
         {!entry.checked && (
           <div className="flex shrink-0 items-center rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-800">
-            <button type="button" aria-label="Fewer" disabled={qty <= 1} onClick={() => onQty(qty - 1)} className="grid size-7 place-items-center rounded-full disabled:opacity-30">
-              <Minus className="size-3.5" />
+            <button type="button" aria-label={`Fewer ${entry.name}`} disabled={qty <= 1} onClick={() => onQty(qty - 1)} className="grid size-9 place-items-center rounded-full transition hover:bg-white disabled:opacity-30 dark:hover:bg-zinc-700">
+              <Minus className="size-3.5" aria-hidden />
             </button>
-            <span className="w-6 text-center text-sm font-semibold tabular-nums">{formatQty(qty)}</span>
-            <button type="button" aria-label="More" onClick={() => onQty(qty + 1)} className="grid size-7 place-items-center rounded-full">
-              <Plus className="size-3.5" />
+            <span className="w-6 text-center text-sm font-semibold tabular-nums" aria-live="polite">{formatQty(qty)}</span>
+            <button type="button" aria-label={`More ${entry.name}`} onClick={() => onQty(qty + 1)} className="grid size-9 place-items-center rounded-full transition hover:bg-white dark:hover:bg-zinc-700">
+              <Plus className="size-3.5" aria-hidden />
             </button>
           </div>
         )}
@@ -453,7 +457,7 @@ function EntryRow({
           aria-label={`Remove ${entry.name} from the list`}
           title="Remove from list"
           onClick={onRemove}
-          className="grid size-9 shrink-0 place-items-center rounded-full text-zinc-400 transition hover:bg-rose-50 hover:text-rose-600 active:scale-90 dark:text-zinc-500 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+          className="grid size-9 shrink-0 place-items-center rounded-full text-zinc-500 transition hover:bg-rose-50 hover:text-rose-700 active:scale-90 dark:text-zinc-500 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
         >
           <Trash2 className="size-[18px]" />
         </button>

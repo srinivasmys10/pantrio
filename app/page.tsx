@@ -41,7 +41,6 @@ function greeting() {
 }
 
 export default function TodayPage() {
-  const router = useRouter();
   const { user } = useAuth();
   const { data: hh } = useHousehold();
   const { data } = useItems();
@@ -119,20 +118,20 @@ export default function TodayPage() {
       {items.length > 0 && (
         <>
           <h2 className="mb-3 mt-7 font-sans text-base font-extrabold tracking-normal">Your kitchen</h2>
-          <div className={cn("grid gap-2", shelves.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")}>
+          <div className={cn("grid grid-cols-2 gap-2", shelves.length === 4 ? "sm:grid-cols-4" : "sm:grid-cols-3")}>
             {shelves.map((s) => (
-              <button
+              <Link
                 key={s.loc}
-                type="button"
-                onClick={() => router.push(`/kitchen?shelf=${s.loc}`)}
+                href={`/kitchen?shelf=${s.loc}`}
+                aria-label={`${LOCATION_LABEL[s.loc]}: ${s.n} item${s.n === 1 ? "" : "s"}, ${s.low ? `${s.low} running low` : "all good"}`}
                 className="rounded-2xl border border-zinc-200/80 bg-white p-3 text-left transition hover:border-zinc-300 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900"
               >
-                <span className="block font-bold">{LOCATION_LABEL[s.loc]}</span>
-                <span className="block text-sm text-zinc-500">{s.n} items</span>
+                <span className="block font-bold">{LOCATION_LABEL[s.loc]}</span>{" "}
+                <span className="block text-sm text-zinc-500">{s.n} item{s.n === 1 ? "" : "s"}</span>{" "}
                 <span className={cn("mt-1 block text-xs font-bold", s.low ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400")}>
                   {s.low ? `${s.low} running low` : "All good"}
                 </span>
-              </button>
+              </Link>
             ))}
           </div>
         </>
@@ -169,7 +168,7 @@ function AskBar({ items, list }: { items: Item[]; list: ReturnType<typeof useSho
         }}
         className="relative"
       >
-        <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-zinc-400" />
+        <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-zinc-500" aria-hidden />
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -178,11 +177,11 @@ function AskBar({ items, list }: { items: Item[]; list: ReturnType<typeof useSho
           inputMode="search"
           enterKeyHint="search"
           autoComplete="off"
-          className="h-14 w-full rounded-2xl border-2 border-zinc-200 bg-white pl-12 pr-11 text-base font-semibold outline-none transition placeholder:font-normal placeholder:text-zinc-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 dark:border-zinc-800 dark:bg-zinc-900"
+          className="h-14 w-full rounded-2xl border-2 border-zinc-200 bg-white pl-12 pr-11 text-base font-semibold outline-none transition placeholder:font-normal placeholder:text-zinc-500 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 dark:border-zinc-800 dark:bg-zinc-900"
         />
         {q && (
-          <button type="button" aria-label="Clear" onClick={() => setQ("")} className="absolute right-2.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800">
-            <X className="size-4" />
+          <button type="button" aria-label="Clear search" onClick={() => setQ("")} className="absolute right-2.5 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+            <X className="size-4" aria-hidden />
           </button>
         )}
       </form>
@@ -219,7 +218,7 @@ function ShopLink({ toBuy, className }: { toBuy: number; className?: string }) {
         <span className="block text-xs font-bold uppercase tracking-wide text-zinc-500">At the shop?</span>
         <span className="block truncate font-bold">{toBuy ? `${toBuy} thing${toBuy === 1 ? "" : "s"} to buy` : "Your list is empty"}</span>
       </span>
-      <ChevronRight className="size-5 shrink-0 text-zinc-400" />
+      <ChevronRight className="size-5 shrink-0 text-zinc-500" />
     </Link>
   );
 }
@@ -241,7 +240,7 @@ function NextUp({ cards }: { cards: Card[] }) {
   return (
     <section className="mt-5" aria-label="Next up">
       <h2 className="mb-3 font-sans text-base font-extrabold tracking-normal">{cards[0].k === "start" ? "Get started" : "Next up"}</h2>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <div className={cn("grid grid-cols-1 gap-3 md:grid-cols-2", cards.length >= 3 && "lg:grid-cols-3")}>
         {cards.map((c, i) => (
           <TodayCard key={i} card={c} primary={i === 0} />
         ))}

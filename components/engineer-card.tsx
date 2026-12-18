@@ -111,7 +111,7 @@ const amountAndName = (ing: RecipeIngredient, print = false) => (
   <>
     {ing.amount && <span className={cn("tabular-nums", print ? "text-zinc-600" : "text-zinc-500 dark:text-zinc-400")}>{ing.amount} </span>}
     <span className="font-medium">{titleCase(ing.name)}</span>
-    {ing.optional && <span className={print ? "text-zinc-600" : "text-zinc-400"}> (optional)</span>}
+    {ing.optional && <span className={print ? "text-zinc-600" : "text-zinc-500"}> (optional)</span>}
   </>
 );
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { LazyMotion } from "framer-motion";
+import { LazyMotion, MotionConfig } from "framer-motion";
 import dynamic from "next/dynamic";
 import { useEffect, useState, type ReactNode } from "react";
 import { Toaster } from "sonner";
@@ -44,11 +44,15 @@ export function Providers({ children }: { children: ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <LazyMotion features={loadMotion}>
-        <AuthProvider>
-          <AuthGate>{children}</AuthGate>
-        </AuthProvider>
-      </LazyMotion>
+      {/* reducedMotion="user": swipe/drag feedback and sheet animations are toned down when the
+          device asks for less motion (a CSS media query can't reach framer-motion's JS animations). */}
+      <MotionConfig reducedMotion="user">
+        <LazyMotion features={loadMotion}>
+          <AuthProvider>
+            <AuthGate>{children}</AuthGate>
+          </AuthProvider>
+        </LazyMotion>
+      </MotionConfig>
       <Toaster position="top-center" richColors closeButton theme={theme} />
       <ServiceWorker />
     </QueryClientProvider>

@@ -28,7 +28,7 @@ export function PriceHistory({ item, bare = false }: { item: Item; bare?: boolea
     <section className={cn(bare ? "mt-5" : "mt-6 border-t border-zinc-200 pt-5 dark:border-zinc-800")}>
       {!bare && (
         <h3 className="flex items-center gap-2 text-sm font-semibold">
-          <History className="size-4 text-zinc-400" /> Purchase history
+          <History className="size-4 text-zinc-500" /> Purchase history
         </h3>
       )}
 
@@ -54,8 +54,8 @@ export function PriceHistory({ item, bare = false }: { item: Item; bare?: boolea
               <li key={p.id} className="flex items-center gap-3 py-2">
                 <span className="w-[4.5rem] shrink-0 text-zinc-500">{formatShortDate(p.purchased_on)}</span>
                 <span className="min-w-0 flex-1 truncate">
-                  {p.store ?? <span className="text-zinc-400">Store not recorded</span>}
-                  {buyer(p) && <span className="text-zinc-400"> · {buyer(p)}</span>}
+                  {p.store ?? <span className="text-zinc-500">Store not recorded</span>}
+                  {buyer(p) && <span className="text-zinc-500"> · {buyer(p)}</span>}
                 </span>
                 <span className="shrink-0 tabular-nums text-zinc-500">{qtyText(p)}</span>
                 <span className="w-16 shrink-0 text-right font-medium tabular-nums">
@@ -65,7 +65,7 @@ export function PriceHistory({ item, bare = false }: { item: Item; bare?: boolea
             ))}
           </ul>
           {purchases.length > PREVIEW && (
-            <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-1 text-sm font-medium text-emerald-600">
+            <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-1 text-sm font-medium text-emerald-600 dark:text-emerald-400">
               {showAll ? "Show less" : `Show all ${purchases.length}`}
             </button>
           )}
@@ -90,7 +90,7 @@ function Tile({ label, value, sub, change, good }: { label: string; value: strin
       <p className="mt-0.5 flex items-center gap-1 text-base font-semibold tabular-nums">
         {value}
         {(up || down) && (
-          <span className={cn("inline-flex items-center text-[11px] font-medium", up ? "text-rose-600" : "text-emerald-600")}>
+          <span className={cn("inline-flex items-center text-[11px] font-medium", up ? "text-rose-700 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400")}>
             {up ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}
             {Math.round(Math.abs(change!) * 100)}%
           </span>

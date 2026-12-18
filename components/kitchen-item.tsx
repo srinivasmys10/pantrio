@@ -13,7 +13,7 @@ import { cn, expiryLabel } from "@/lib/utils";
 import { useItemDialog } from "./item-dialog";
 import { ItemPhoto } from "./item-photo";
 import { LevelButtons } from "./level-control";
-import { FADE, SHEET_IN, SHEET_OUT, useSheetBehaviour } from "./sheet";
+import { FADE, SHEET_IN, SHEET_OUT, useFocusTrap, useSheetBehaviour } from "./sheet";
 import { Badge, Button } from "./ui";
 
 const SWIPE = 84;
@@ -81,12 +81,19 @@ export const ItemTile = memo(function ItemTile({ item, onQuick }: { item: Item; 
       onPointerLeave={press.cancel}
       onPointerCancel={press.cancel}
       onContextMenu={press.context}
-      onKeyDown={(e) => e.key === "Enter" && openItem(item)}
+      onKeyDown={(e) => {
+        // Native buttons only fire click for Enter/Space; this tile has no click handler.
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openItem(item);
+        }
+      }}
       title={item.name}
+      aria-label={`${item.name}, ${itemSub(item, s)}. Open details; press and hold for quick actions.`}
       className="group flex select-none flex-col items-center gap-1.5 rounded-2xl p-1.5 text-center outline-none transition [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-emerald-500/60"
     >
       <ItemPhoto item={item} size={76} stock={s} className="transition group-hover:scale-[1.03] group-active:scale-95" />
-      <span className="line-clamp-2 min-h-[2.5em] text-[13px] font-bold leading-tight">{item.name}</span>
+      <span className="line-clamp-2 min-h-[2.5em] text-[13px] font-bold leading-tight">{item.name}</span>{" "}
       <span className={cn("-mt-1 text-xs font-semibold", subTone(s))}>{itemSub(item, s)}</span>
     </button>
   );
@@ -110,7 +117,7 @@ export const ItemRow = memo(function ItemRow({ item, onQuick, showLocation }: { 
   const note = [showLocation ? LOCATION_LABEL[item.location] : null, s.reason ?? item.category].filter(Boolean).join(" · ");
 
   function key(e: ReactKeyboardEvent) {
-    if (e.key === "Enter") openItem(item);
+    if (e.key === "Enter" || e.key === " ") openItem(item);
     else if (e.key === "ArrowRight") qa.usedOne(item);
     else if (e.key === "ArrowLeft") qa.addItemToList(item);
     else return;
@@ -147,7 +154,6 @@ export const ItemRow = memo(function ItemRow({ item, onQuick, showLocation }: { 
         onKeyDown={key}
         tabIndex={0}
         role="button"
-        aria-label={`${item.name}. Swipe right: used one. Swipe left: add to shopping list.`}
         className="relative flex cursor-grab touch-pan-y select-none items-center gap-3 bg-white px-3 py-2.5 outline-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500/60 active:cursor-grabbing dark:bg-zinc-900"
       >
         <ItemPhoto item={item} size={50} stock={s} />
@@ -159,6 +165,7 @@ export const ItemRow = memo(function ItemRow({ item, onQuick, showLocation }: { 
           <span className={cn("text-sm font-bold", subTone(s))}>{itemSub(item, s)}</span>
           {expiry && s.status !== "out" && <Badge tone={expiry.tone}>{expiry.text}</Badge>}
         </div>
+        <span className="sr-only">Swipe right to use one; swipe left to add to the shopping list.</span>
       </motion.div>
     </li>
   );
@@ -183,6 +190,7 @@ function QuickSheetInner({ item, onClose }: { item: Item; onClose: () => void })
   };
 
   const present = useSheetBehaviour(onClose); // page behind doesn't scroll; Escape closes
+  const trap = useFocusTrap<HTMLDivElement>(present);
 
   return (
     <motion.div
@@ -192,14 +200,17 @@ function QuickSheetInner({ item, onClose }: { item: Item; onClose: () => void })
       exit={{ opacity: 0 }}
       transition={FADE}
     >
-      <div className="absolute inset-0 bg-zinc-950/45" onClick={onClose} />
+      <div className="absolute inset-0 bg-zinc-950/45" onClick={onClose} aria-hidden />
       <motion.div
+        ref={trap}
         role="dialog"
+        aria-modal="true"
         aria-label={`Quick actions for ${live.name}`}
+        tabIndex={-1}
         initial={{ y: 32, opacity: 0 }}
         animate={{ y: 0, opacity: 1, transition: SHEET_IN }}
         exit={{ y: 32, opacity: 0, transition: SHEET_OUT }}
-        className="relative w-full rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-sm sm:rounded-3xl dark:bg-zinc-900"
+        className="relative w-full rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl outline-none sm:max-w-sm sm:rounded-3xl dark:bg-zinc-900"
       >
         <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-zinc-200 sm:hidden dark:bg-zinc-700" />
         <div className="flex items-center gap-3">

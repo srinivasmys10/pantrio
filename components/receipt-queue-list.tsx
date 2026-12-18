@@ -22,7 +22,7 @@ export function ReceiptQueueList({ onReview }: { onReview: (id: string) => void 
   return (
     <section className="mt-8">
       <h2 className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-        Saved receipts <span className="font-normal text-zinc-400">{queue.length}</span>
+        Saved receipts <span className="font-normal text-zinc-500">{queue.length}</span>
       </h2>
       <ul className="mt-3 space-y-2">
         {queue.map((r) => (
@@ -44,7 +44,7 @@ function QueueRow({ r, onReview }: { r: QueuedReceipt; onReview: (id: string) =>
         // eslint-disable-next-line @next/next/no-img-element
         <img src={r.thumb} alt="" className="h-14 w-11 shrink-0 rounded-lg border border-zinc-200 object-cover dark:border-zinc-700" />
       ) : (
-        <span className="grid h-14 w-11 shrink-0 place-items-center rounded-lg bg-zinc-100 text-zinc-400 dark:bg-zinc-800">
+        <span className="grid h-14 w-11 shrink-0 place-items-center rounded-lg bg-zinc-100 text-zinc-500 dark:bg-zinc-800">
           <Receipt className="size-5" />
         </span>
       )}
@@ -90,7 +90,7 @@ function QueueRow({ r, onReview }: { r: QueuedReceipt; onReview: (id: string) =>
             void removeQueuedReceipt(r.id);
             toast("Saved receipt deleted");
           }}
-          className="grid size-9 place-items-center rounded-full text-zinc-400 transition hover:bg-zinc-100 hover:text-rose-600 disabled:opacity-30 dark:hover:bg-zinc-800"
+          className="grid size-9 place-items-center rounded-full text-zinc-500 transition hover:bg-zinc-100 hover:text-rose-700 disabled:opacity-30 dark:hover:bg-zinc-800 dark:hover:text-rose-400"
         >
           <Trash2 className="size-4" />
         </button>

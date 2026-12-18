@@ -52,7 +52,7 @@ export function TodayMenu({ className }: { className?: string }) {
               const cook = cookName(e.cook_id);
               return (
                 <span key={e.id} className={cn("block truncate font-bold", e.cooked_at && "text-zinc-500")}>
-                  {e.cooked_at && <Check className="mr-1 inline size-4 text-emerald-600" strokeWidth={3} />}
+                  {e.cooked_at && <Check className="mr-1 inline size-4 text-emerald-600 dark:text-emerald-400" strokeWidth={3} />}
                   {e.title}{" "}
                   <span className="font-normal text-zinc-500">
                     · {mealsLabel(e.meals)}
@@ -78,7 +78,7 @@ export function TodayMenu({ className }: { className?: string }) {
           </span>
         )}
       </span>
-      <ChevronRight className="size-5 shrink-0 text-zinc-400" />
+      <ChevronRight className="size-5 shrink-0 text-zinc-500" />
     </Link>
   );
 }

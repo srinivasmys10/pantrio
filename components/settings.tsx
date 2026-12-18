@@ -28,7 +28,7 @@ export function SettingsSection({
     <section id={id} aria-labelledby={`settings-${slug(title)}`} className="scroll-mt-20 md:scroll-mt-8">
       <div className="mb-2 px-1">
         <h2 id={`settings-${slug(title)}`} className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-zinc-500">
-          {Icon && <Icon className="size-4" />} {title}
+          {Icon && <Icon className="size-4" aria-hidden />} {title}
         </h2>
         {description && <p className="mt-0.5 text-sm text-zinc-500">{description}</p>}
       </div>
@@ -67,7 +67,7 @@ export function SettingRow({
     <div className={cn("flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5", className)}>
       <div className="min-w-0 flex-1">
         <p className="font-semibold">{label}</p>
-        {hint && <div className="mt-0.5 truncate text-sm text-zinc-500">{hint}</div>}
+        {hint && <div className="mt-0.5 text-sm text-zinc-500">{hint}</div>}
       </div>
       <div className="shrink-0">{children}</div>
     </div>
@@ -92,7 +92,7 @@ export function Segmented<T extends string>({
 }) {
   return (
     <div role="radiogroup" aria-label={label} className={cn("inline-flex rounded-xl bg-zinc-100 p-1 dark:bg-zinc-900", className)}>
-      {options.map(({ value: v, label: text, icon: Icon }) => {
+      {options.map(({ value: v, label: text, icon: Icon }, i) => {
         const active = v === value;
         return (
           <button
@@ -100,13 +100,24 @@ export function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={active}
+            tabIndex={active ? 0 : -1}
             onClick={() => onChange(v)}
+            onKeyDown={(e) => {
+              const last = options.length - 1;
+              let next = -1;
+              if (e.key === "ArrowRight" || e.key === "ArrowDown") next = i === last ? 0 : i + 1;
+              else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = i === 0 ? last : i - 1;
+              if (next < 0) return;
+              e.preventDefault();
+              onChange(options[next].value);
+              e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
+            }}
             className={cn(
-              "flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition",
+              "flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition",
               active ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-700 dark:text-zinc-50" : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200",
             )}
           >
-            {Icon && <Icon className="size-4" />}
+            {Icon && <Icon className="size-4" aria-hidden />}
             {text}
           </button>
         );

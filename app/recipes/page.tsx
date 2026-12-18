@@ -191,6 +191,7 @@ export default function RecipesPage() {
 
       <TabBar tab={tab} onChange={setTab} ideas={ideas.length} saved={saved.length} />
 
+      <div id="recipes-panel" role="tabpanel" aria-labelledby={`recipes-tab-${tab}`}>
       {tab === "week" ? (
         <WeekPlan />
       ) : (
@@ -299,7 +300,7 @@ export default function RecipesPage() {
               </Grid>
               {earlier.length > 0 && (
                 <section>
-                  <button type="button" onClick={() => setShowEarlier((v) => !v)} className="text-sm font-medium text-emerald-600">
+                  <button type="button" onClick={() => setShowEarlier((v) => !v)} className="text-sm font-medium text-emerald-600 dark:text-emerald-400">
                     {showEarlier ? "Hide earlier ideas" : `Show ${earlier.length} earlier idea${earlier.length === 1 ? "" : "s"}`}
                   </button>
                   {showEarlier && (
@@ -341,6 +342,7 @@ export default function RecipesPage() {
 
         </>
       )}
+      </div>
 
       <AnimatePresence>
         {dictating && (
@@ -374,16 +376,31 @@ function TabBar({ tab, onChange, ideas, saved }: { tab: Tab; onChange: (t: Tab) 
     ["saved", `Saved${saved ? ` (${saved})` : ""}`],
   ];
   return (
-    <div role="tablist" aria-label="Recipes" className="inline-flex rounded-xl bg-zinc-100 p-1 text-sm font-medium dark:bg-zinc-800">
-      {tabs.map(([id, label]) => (
+    <div role="tablist" aria-label="Recipes" className="inline-flex max-w-full overflow-x-auto rounded-xl bg-zinc-100 p-1 text-sm font-medium dark:bg-zinc-800">
+      {tabs.map(([id, label], i) => (
         <button
           key={id}
+          id={`recipes-tab-${id}`}
           type="button"
           role="tab"
           aria-selected={tab === id}
+          aria-controls="recipes-panel"
+          tabIndex={tab === id ? 0 : -1}
           onClick={() => onChange(id)}
+          onKeyDown={(e) => {
+            const last = tabs.length - 1;
+            let next = -1;
+            if (e.key === "ArrowRight") next = i === last ? 0 : i + 1;
+            else if (e.key === "ArrowLeft") next = i === 0 ? last : i - 1;
+            else if (e.key === "Home") next = 0;
+            else if (e.key === "End") next = last;
+            if (next < 0) return;
+            e.preventDefault();
+            onChange(tabs[next][0]);
+            e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+          }}
           className={cn(
-            "rounded-lg px-4 py-1.5 transition",
+            "min-h-10 shrink-0 rounded-lg px-4 py-1.5 transition",
             tab === id ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100" : "text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300",
           )}
         >

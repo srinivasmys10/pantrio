@@ -10,7 +10,7 @@ export function PalettePicker({ className }: { className?: string }) {
   const { palette } = useTheme();
   return (
     <div role="radiogroup" aria-label="Colour theme" className={cn("grid grid-cols-2 gap-3 sm:grid-cols-3", className)}>
-      {PALETTES.map((p) => {
+      {PALETTES.map((p, i) => {
         const active = p.id === palette;
         return (
           <button
@@ -18,7 +18,20 @@ export function PalettePicker({ className }: { className?: string }) {
             type="button"
             role="radio"
             aria-checked={active}
+            tabIndex={active ? 0 : -1}
             onClick={() => setPalette(p.id)}
+            onKeyDown={(e) => {
+              const last = PALETTES.length - 1;
+              let next = -1;
+              if (e.key === "ArrowRight" || e.key === "ArrowDown") next = i === last ? 0 : i + 1;
+              else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = i === 0 ? last : i - 1;
+              else if (e.key === "Home") next = 0;
+              else if (e.key === "End") next = last;
+              if (next < 0) return;
+              e.preventDefault();
+              setPalette(PALETTES[next].id);
+              e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
+            }}
             className={cn(
               "overflow-hidden rounded-2xl border text-left transition outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60",
               active
