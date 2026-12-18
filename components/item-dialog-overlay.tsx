@@ -14,12 +14,12 @@ import { LOCATION_UI } from "./location-ui";
 import { FoodDisc, ItemPhoto } from "./item-photo";
 import { LevelButtons } from "./level-control";
 import { PriceHistory } from "./price-history";
-import { FADE, SHEET_IN, SHEET_OUT, useSheetBehaviour } from "./sheet";
+import { FADE, SHEET_IN, SHEET_OUT, useFocusTrap, useSheetBehaviour } from "./sheet";
 import { Button, Input, Label, MoneyInput, Select } from "./ui";
 
 import type { Tab } from "./item-dialog";
 
-const Optional = () => <span className="font-normal normal-case tracking-normal text-zinc-400">(optional)</span>;
+const Optional = () => <span className="font-normal normal-case tracking-normal text-zinc-500">(optional)</span>;
 
 export function ItemDialog({
   item,
@@ -65,6 +65,7 @@ export function ItemDialog({
   const initialLevel = item ? stockOf(item).level : null;
 
   const present = useSheetBehaviour(onClose); // page behind doesn't scroll; Escape closes
+  const trap = useFocusTrap<HTMLDivElement>(present);
 
   function save(e: FormEvent) {
     e.preventDefault();
@@ -122,14 +123,19 @@ export function ItemDialog({
       exit={{ opacity: 0 }}
       transition={FADE}
     >
-      <div className="absolute inset-0 bg-zinc-950/45" onClick={onClose} />
-      <motion.form
-        onSubmit={save}
+      <div className="absolute inset-0 bg-zinc-950/45" onClick={onClose} aria-hidden />
+      <motion.div
+        ref={trap}
+        role="dialog"
+        aria-modal="true"
+        aria-label={item ? `Edit ${item.name || "item"}` : "Add item"}
+        tabIndex={-1}
         initial={{ y: 32, opacity: 0 }}
         animate={{ y: 0, opacity: 1, transition: SHEET_IN }}
         exit={{ y: 32, opacity: 0, transition: SHEET_OUT }}
-        className="relative max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-lg sm:rounded-3xl sm:p-6 dark:bg-zinc-900"
+        className="relative max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl outline-none sm:max-w-lg sm:rounded-3xl sm:p-6 dark:bg-zinc-900"
       >
+        <form onSubmit={save} className="contents">
         <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-zinc-200 sm:hidden dark:bg-zinc-700" />
 
         <div className="flex items-center gap-3">
@@ -140,8 +146,8 @@ export function ItemDialog({
           )}
           <h2 className="flex-1 truncate text-lg font-semibold">{item ? item.name || "Edit item" : "Add item"}</h2>
           {item && (
-            <Button variant="secondary" size="sm" onClick={addToList} disabled={onList} aria-label={onList ? "On your shopping list" : "Add to shopping list"}>
-              {onList ? <Check className="size-4 text-emerald-600" /> : <ShoppingCart className="size-4" />}
+            <Button variant="secondary" size="sm" onClick={addToList} disabled={onList} aria-label={onList ? "On your list" : "Add to list"}>
+              {onList ? <Check className="size-4 text-emerald-700 dark:text-emerald-400" /> : <ShoppingCart className="size-4" />}
               <span className="hidden sm:inline">{onList ? "On your list" : "Add to list"}</span>
             </Button>
           )}
@@ -151,14 +157,24 @@ export function ItemDialog({
         </div>
 
         {item && (
-          <div role="tablist" className="mt-4 grid grid-cols-2 rounded-xl bg-zinc-100 p-1 text-sm font-medium dark:bg-zinc-800">
-            {(["details", "history"] as const).map((t) => (
+          <div role="tablist" aria-label="Item details" className="mt-4 grid grid-cols-2 rounded-xl bg-zinc-100 p-1 text-sm font-medium dark:bg-zinc-800">
+            {(["details", "history"] as const).map((t, i) => (
               <button
                 key={t}
+                id={`item-tab-${t}`}
                 type="button"
                 role="tab"
                 aria-selected={tab === t}
+                aria-controls="item-tabpanel"
+                tabIndex={tab === t ? 0 : -1}
                 onClick={() => setTab(t)}
+                onKeyDown={(e) => {
+                  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                  e.preventDefault();
+                  const next = t === "details" ? "history" : "details";
+                  setTab(next);
+                  e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]')[next === "details" ? 0 : 1]?.focus();
+                }}
                 className={cn(
                   "rounded-lg py-2 transition",
                   tab === t ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100" : "text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300",
@@ -170,6 +186,7 @@ export function ItemDialog({
           </div>
         )}
 
+        <div id="item-tabpanel" role="tabpanel" aria-labelledby={`item-tab-${tab}`}>
         {tab === "history" && item ? (
           <>
             <PriceHistory item={item} bare />
@@ -343,7 +360,9 @@ export function ItemDialog({
         </div>
           </>
         )}
-      </motion.form>
+        </div>
+        </form>
+      </motion.div>
     </motion.div>
   );
 }

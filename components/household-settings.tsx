@@ -186,7 +186,7 @@ export function HouseholdSettings() {
                       setNameDraft(hh.name);
                       setEditingName(true);
                     }}
-                    className="rounded-full p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-40 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                    className="rounded-full p-1.5 text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-40 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                   >
                     <Pencil className="size-3.5" />
                   </button>
@@ -208,7 +208,7 @@ export function HouseholdSettings() {
                 <Avatar id={m.user_id} name={memberName(m)} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">
-                    {memberName(m)} {isMe && <span className="text-sm font-normal text-zinc-400">(you)</span>}
+                    {memberName(m)} {isMe && <span className="text-sm font-normal text-zinc-500">(you)</span>}
                   </p>
                   {m.email && <p className="truncate text-xs text-zinc-500">{m.email}</p>}
                 </div>
@@ -223,7 +223,7 @@ export function HouseholdSettings() {
                     aria-label={`Remove ${memberName(m)}`}
                     disabled={!online || busy === `remove:${m.user_id}`}
                     onClick={() => remove(m)}
-                    className="grid size-9 place-items-center rounded-full text-zinc-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 dark:hover:bg-rose-500/10"
+                    className="grid size-9 place-items-center rounded-full text-zinc-500 transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
                   >
                     {busy === `remove:${m.user_id}` ? <LoaderCircle className="size-4 animate-spin" /> : <UserMinus className="size-4" />}
                   </button>
@@ -237,7 +237,7 @@ export function HouseholdSettings() {
       {/* Invite */}
       <Card>
         <h2 className="flex items-center gap-2 font-semibold">
-          <Users className="size-4 text-zinc-400" /> Invite someone
+          <Users className="size-4 text-zinc-500" /> Invite someone
         </h2>
         <p className="mt-1 text-sm text-zinc-500">
           Send this code or link to your partner, family or flatmates. Once they join, they can see and edit everything in this kitchen.

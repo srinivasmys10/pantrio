@@ -12,7 +12,7 @@ const variants = {
   secondary:
     "border border-zinc-200 bg-white text-zinc-900 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800",
   ghost: "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800",
-  danger: "text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10",
+  danger: "text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10",
 };
 
 const sizes = { sm: "h-9 px-3 text-sm", md: "h-11 px-4 text-sm", lg: "h-12 px-5 text-base", icon: "size-10" };
@@ -29,7 +29,7 @@ export function Button({
 
 export const fieldClass =
   "h-11 w-full rounded-xl border border-zinc-200 bg-white px-3 text-base outline-none transition " +
-  "placeholder:text-zinc-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 sm:text-sm " +
+  "placeholder:text-zinc-500 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 sm:text-sm " +
   "dark:border-zinc-800 dark:bg-zinc-900";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
@@ -85,7 +85,7 @@ export function MoneyInput({
   const sm = size === "sm";
   return (
     <div className={cn("relative", sm && "w-24", className)}>
-      <span className={cn("pointer-events-none absolute top-1/2 -translate-y-1/2 text-zinc-400", sm ? "left-2 text-xs" : "left-3 text-sm")}>
+      <span className={cn("pointer-events-none absolute top-1/2 -translate-y-1/2 text-zinc-500", sm ? "left-2 text-xs" : "left-3 text-sm")}>
         {currencySymbol()}
       </span>
       <input

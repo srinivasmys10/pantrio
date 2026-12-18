@@ -119,27 +119,35 @@ export default function StorePage() {
   }
 
   return (
-    <div className="min-h-dvh bg-zinc-900 text-white">
+    <main className="min-h-dvh bg-zinc-900 text-white">
       <div className="mx-auto max-w-4xl px-4 pb-16 pt-[max(1rem,env(safe-area-inset-top))] md:px-8">
         <div className="flex items-center justify-between gap-2">
-          <Link href="/shopping" className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/25 px-3 text-sm font-bold transition hover:bg-white/10">
-            <X className="size-4" /> Exit
+          <Link href="/shopping" className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-white/25 px-3 text-sm font-bold transition hover:bg-white/10">
+            <X className="size-4" aria-hidden /> Exit
           </Link>
-          <span className={cn("inline-flex items-center gap-1.5 text-xs font-semibold", awake ? "text-white/70" : "text-white/40")}>
-            <Sun className="size-4" /> {awake ? "Screen stays on" : "Screen may dim"}
+          <span className={cn("inline-flex items-center gap-1.5 text-xs font-semibold", awake ? "text-white/75" : "text-white/60")}>
+            <Sun className="size-4" aria-hidden /> {awake ? "Screen stays on" : "Screen may dim"}
           </span>
         </div>
 
         <h1 className="mt-5 text-4xl font-bold">At the shop</h1>
-        <p className="mt-1 text-white/70">
+        <p className="mt-1 text-white/75">
           {done} of {list.length} in your trolley{estimate > 0 ? ` · about ${formatMoney(estimate)} to go` : ""}
         </p>
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/15">
+        <div
+          className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/15"
+          role="progressbar"
+          aria-label="Shopping progress"
+          aria-valuemin={0}
+          aria-valuemax={list.length}
+          aria-valuenow={done}
+        >
           <div className="h-full rounded-full bg-emerald-300 transition-all duration-300" style={{ width: `${list.length ? (done / list.length) * 100 : 0}%` }} />
         </div>
 
         <label className="mt-5 flex h-16 items-center gap-3 rounded-2xl bg-white px-4 text-zinc-900">
-          <Search className="size-6 shrink-0 text-zinc-400" />
+          <Search className="size-6 shrink-0 text-zinc-600" aria-hidden />
+          <span className="sr-only">Check whether you have something, or search your list</span>
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -147,11 +155,11 @@ export default function StorePage() {
             autoComplete="off"
             inputMode="search"
             enterKeyHint="search"
-            className="min-w-0 flex-1 bg-transparent text-xl font-bold outline-none placeholder:font-semibold placeholder:text-zinc-400"
+            className="min-w-0 flex-1 bg-transparent text-xl font-bold outline-none placeholder:font-semibold placeholder:text-zinc-600 focus-visible:outline-none"
           />
           {q && (
-            <button type="button" aria-label="Clear" onClick={() => setQ("")} className="rounded-full p-1.5 text-zinc-400">
-              <X className="size-5" />
+            <button type="button" aria-label="Clear search" onClick={() => setQ("")} className="grid size-10 place-items-center rounded-full text-zinc-600">
+              <X className="size-5" aria-hidden />
             </button>
           )}
         </label>
@@ -180,7 +188,7 @@ export default function StorePage() {
                           role="checkbox"
                           aria-checked={e.checked}
                           onClick={() => tick(e)}
-                          className={cn("flex w-full items-center gap-3.5 rounded-2xl bg-white/[0.07] p-3.5 text-left transition active:scale-[0.99]", e.checked && "opacity-50")}
+                          className="flex w-full items-center gap-3.5 rounded-2xl bg-white/[0.07] p-3.5 text-left transition active:scale-[0.99]"
                         >
                           <span className={cn("grid size-8 shrink-0 place-items-center rounded-full border-[2.5px] transition", e.checked ? "border-emerald-300 bg-emerald-300 text-zinc-900" : "border-white/45")}>
                             {e.checked && <Check className="size-5" strokeWidth={3} />}
@@ -208,20 +216,24 @@ export default function StorePage() {
         )}
 
         <form onSubmit={add} className="mt-2 flex gap-2">
+          <label htmlFor="store-add" className="sr-only">
+            Add something you forgot to the shopping list
+          </label>
           <input
+            id="store-add"
             value={adding}
             onChange={(e) => setAdding(e.target.value)}
             placeholder="Forgot something? Add it"
             list="pp-store-items"
-            className="h-12 min-w-0 flex-1 rounded-2xl bg-white/10 px-4 text-base font-semibold text-white outline-none placeholder:text-white/40 focus:bg-white/15"
+            className="h-12 min-w-0 flex-1 rounded-2xl bg-white/10 px-4 text-base font-semibold text-white outline-none transition placeholder:text-white/50 focus:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
           />
           <datalist id="pp-store-items">
             {items.map((i) => (
               <option key={i.id} value={i.name} />
             ))}
           </datalist>
-          <button type="submit" disabled={!adding.trim()} aria-label="Add" className="grid size-12 place-items-center rounded-2xl bg-white/15 transition hover:bg-white/25 disabled:opacity-40">
-            <Plus className="size-5" />
+          <button type="submit" disabled={!adding.trim()} aria-label="Add to list" className="grid size-12 place-items-center rounded-2xl bg-white/15 transition hover:bg-white/25 disabled:opacity-40">
+            <Plus className="size-5" aria-hidden />
           </button>
         </form>
 
@@ -238,6 +250,6 @@ export default function StorePage() {
           </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

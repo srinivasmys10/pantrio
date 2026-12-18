@@ -90,7 +90,7 @@ export function WeekCalendar({
         </Button>
       </div>
 
-      <div className="mt-1 grid grid-cols-7 text-center text-[11px] font-bold text-zinc-400" aria-hidden>
+      <div className="mt-1 grid grid-cols-7 text-center text-[11px] font-bold text-zinc-500" aria-hidden>
         {weekDays(gridStart).map((d) => (
           <span key={d}>{dayParts(d).weekday}</span>
         ))}

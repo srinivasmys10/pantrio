@@ -180,9 +180,9 @@ function Kitchen() {
               aria-pressed={view === v}
               aria-label={label}
               onClick={() => pickView(v)}
-              className={cn("grid h-8 w-10 place-items-center rounded-lg transition", view === v ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100" : "text-zinc-500")}
+              className={cn("grid h-10 w-11 place-items-center rounded-lg transition", view === v ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100" : "text-zinc-500")}
             >
-              <Icon className="size-[18px]" />
+              <Icon className="size-[18px]" aria-hidden />
             </button>
           ))}
         </div>
@@ -191,50 +191,53 @@ function Kitchen() {
       {/* Search + shelves */}
       <div className="sticky top-0 z-20 -mx-4 mt-3 bg-zinc-50/[0.97] px-4 pb-3 pt-2 md:-mx-8 md:px-8 dark:bg-zinc-950/[0.97]">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-zinc-400" />
+          <label htmlFor="kitchen-search" className="sr-only">
+            Search your kitchen, or ask “Do I have…?”
+          </label>
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-zinc-500" aria-hidden />
           <input
             ref={searchRef}
+            id="kitchen-search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Do I have… eggs, milk, rice?"
             inputMode="search"
             enterKeyHint="search"
             autoComplete="off"
-            className="h-12 w-full rounded-2xl border border-zinc-200 bg-white pl-11 pr-10 text-base outline-none transition placeholder:text-zinc-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 dark:border-zinc-800 dark:bg-zinc-900"
+            className="h-12 w-full rounded-2xl border border-zinc-200 bg-white pl-11 pr-10 text-base outline-none transition placeholder:text-zinc-500 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 dark:border-zinc-800 dark:bg-zinc-900"
           />
           {query ? (
-            <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800">
-              <X className="size-4" />
+            <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="absolute right-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+              <X className="size-4" aria-hidden />
             </button>
           ) : (
-            <kbd className="absolute right-4 top-1/2 hidden -translate-y-1/2 rounded-md border border-zinc-200 px-1.5 text-xs text-zinc-400 md:block dark:border-zinc-700">/</kbd>
+            <kbd aria-hidden className="absolute right-4 top-1/2 hidden -translate-y-1/2 rounded-md border border-zinc-200 px-1.5 text-xs text-zinc-500 md:block dark:border-zinc-700">/</kbd>
           )}
         </div>
 
-        <div role="tablist" aria-label="Shelf" className="no-scrollbar -mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:px-0">
+        <div role="group" aria-label="Shelf" className="no-scrollbar -mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:px-0">
           {shelves.map((s) => {
             const active = shelf === s.id;
             return (
               <button
                 key={s.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 onClick={() => setShelf(s.id)}
                 className={cn(
-                  "flex shrink-0 items-baseline gap-1.5 rounded-t-xl rounded-b-md border-b-4 bg-white px-4 pb-2 pt-2.5 text-sm font-bold transition dark:bg-zinc-900",
+                  "flex min-h-10 shrink-0 items-baseline gap-1.5 rounded-t-xl rounded-b-md border-b-4 bg-white px-4 pb-2 pt-2.5 text-sm font-bold transition dark:bg-zinc-900",
                   active ? "border-emerald-600 text-emerald-800 dark:text-emerald-300" : "border-zinc-200 text-zinc-500 hover:text-zinc-700 dark:border-zinc-800",
                 )}
               >
                 {s.label}
-                <span className="text-xs font-semibold opacity-70">{s.count}</span>
+                <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">{s.count}</span>
               </button>
             );
           })}
         </div>
 
         <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="flex gap-1.5">
+          <div role="group" aria-label="Filter" className="flex gap-1.5">
             {(
               [
                 ["everything", "Everything", null],
@@ -248,7 +251,7 @@ function Kitchen() {
                 aria-pressed={filter === id}
                 onClick={() => setFilter(id)}
                 className={cn(
-                  "rounded-full border px-3 py-1 text-xs font-bold transition",
+                  "min-h-9 rounded-full border px-3 py-1 text-xs font-bold transition",
                   filter === id ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900" : "border-zinc-200 text-zinc-600 dark:border-zinc-800 dark:text-zinc-300",
                 )}
               >
@@ -257,7 +260,7 @@ function Kitchen() {
               </button>
             ))}
           </div>
-          <div className="flex gap-3 text-xs text-zinc-500">
+          <div className="flex gap-3 text-xs text-zinc-600 dark:text-zinc-400">
             <span className="inline-flex items-center gap-1.5"><RingSwatch f={0.9} /> Plenty</span>
             <span className="inline-flex items-center gap-1.5"><RingSwatch f={0.3} /> Running low</span>
             <span className="inline-flex items-center gap-1.5"><RingSwatch f={0} dashed /> Probably finished</span>
@@ -265,11 +268,17 @@ function Kitchen() {
         </div>
       </div>
 
+      {/* What the current search/filter shows, announced politely to screen readers. */}
+      <p role="status" className="sr-only">
+        {visible.length} item{visible.length === 1 ? "" : "s"} shown
+      </p>
+
       {answer && <AnswerCard answer={answer} className="mb-4" />}
 
       {view === "list" && visible.length > 0 && (
         <p className="mb-3 flex items-center gap-1.5 text-xs text-zinc-500">
-          <Hand className="size-3.5" /> Swipe right: used one · left: add to list · hold: more
+          <Hand className="size-3.5" aria-hidden /> Swipe right: used one · left: add to list · hold: more
+          <span className="hidden md:inline"> · ← / → keys work too</span>
         </p>
       )}
 
@@ -280,7 +289,26 @@ function Kitchen() {
           ))}
         </div>
       ) : visible.length === 0 ? (
-        <p className="py-16 text-center text-sm text-zinc-500">{query ? "Nothing in your kitchen matches." : "Nothing here."}</p>
+        <div className="mx-auto mt-6 max-w-sm rounded-3xl border border-dashed border-zinc-300 bg-white p-8 text-center dark:border-zinc-700 dark:bg-zinc-900">
+          <Search className="mx-auto size-7 text-zinc-500" aria-hidden />
+          <p className="mt-3 font-bold">{query ? "Nothing matches that search" : "Nothing here"}</p>
+          <p className="mt-1 text-sm text-zinc-500">
+            {query ? `No item in this shelf matches “${query.trim()}”.` : "Try another shelf or filter."}
+          </p>
+          {(query || shelf !== "all" || filter !== "everything") && (
+            <Button
+              variant="secondary"
+              className="mt-4"
+              onClick={() => {
+                setQuery("");
+                setShelf("all");
+                setFilter("everything");
+              }}
+            >
+              Clear search and filters
+            </Button>
+          )}
+        </div>
       ) : (
         <div className="space-y-6">
           {groups.map(({ loc, items: list2, total }) => {
@@ -293,7 +321,7 @@ function Kitchen() {
                       <Icon className="size-4" />
                     </span>
                     {LOCATION_LABEL[loc]}
-                    <span className="font-semibold text-zinc-400">{total}</span>
+                    <span className="font-semibold text-zinc-500">{total}</span>
                   </h2>
                 )}
                 {view === "tiles" ? (
@@ -315,7 +343,7 @@ function Kitchen() {
         </div>
       )}
 
-      <p className="mt-8 text-center text-xs text-zinc-400">
+      <p className="mt-8 text-center text-xs text-zinc-500">
         Tap an item for details · hold for quick actions ·{" "}
         <Link href="/check-in" className="font-semibold underline-offset-2 hover:underline">
           quick check

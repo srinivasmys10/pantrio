@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { AnimatePresence, m as motion } from "framer-motion";
 import { Bookmark, BookmarkCheck, Camera, Check, ChefHat, Clock, ListPlus, Mic, Pencil, Plus, Trash2, Users, X } from "lucide-react";
 import { toast } from "sonner";
@@ -14,7 +14,7 @@ import { cn, titleCase, todayISO } from "@/lib/utils";
 import { CookPanel } from "./cook-panel";
 import { EngineerCardSection } from "./engineer-card";
 import { EditRecipeSheet } from "./recipe-form";
-import { FADE, SHEET_IN, SHEET_OUT, useSheetBehaviour } from "./sheet";
+import { FADE, SHEET_IN, SHEET_OUT, useFocusTrap, useSheetBehaviour } from "./sheet";
 import { Badge, Button } from "./ui";
 
 /* ---------------------------------------------------------------- helpers */
@@ -106,13 +106,13 @@ export function RecipeCard({ recipe, kitchen, onOpen }: { recipe: Recipe; kitche
         aria-label={recipe.saved ? "Unsave recipe" : "Save recipe"}
         title={recipe.saved ? "Saved" : "Save to keep it"}
         className={cn(
-          "absolute right-3 top-3 z-10 grid size-9 place-items-center rounded-full transition active:scale-90",
+          "absolute right-3 top-3 z-10 grid size-10 place-items-center rounded-full transition active:scale-90",
           recipe.saved
             ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400"
-            : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200",
+            : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200",
         )}
       >
-        {recipe.saved ? <BookmarkCheck className="size-5" /> : <Bookmark className="size-5" />}
+        {recipe.saved ? <BookmarkCheck className="size-5" aria-hidden /> : <Bookmark className="size-5" aria-hidden />}
       </button>
       )}
 
@@ -120,7 +120,7 @@ export function RecipeCard({ recipe, kitchen, onOpen }: { recipe: Recipe; kitche
         <div className="flex items-start gap-3 pr-10">
           <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-orange-50 text-3xl dark:bg-orange-500/10">{recipe.emoji ?? "🍳"}</span>
           <div className="min-w-0">
-            <h3 className="line-clamp-2 font-semibold leading-snug">{recipe.title}</h3>
+            <h2 className="line-clamp-2 font-semibold leading-snug">{recipe.title}</h2>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
               {recipe.minutes && (
                 <span className="inline-flex items-center gap-1">
@@ -202,13 +202,12 @@ export function RecipeSheet({
   const missing = s.toBuy.filter((r) => !onList(r));
   const [view, setView] = useState<"recipe" | "cook">("recipe");
   const [editing, setEditing] = useState(false);
-  const sheetRef = useRef<HTMLDivElement>(null);
+  const present = useSheetBehaviour(onClose); // Escape closes it, unless Edit is open on top
+  const trap = useFocusTrap<HTMLDivElement>(present);
   const go = (v: "recipe" | "cook") => {
     setView(v);
-    sheetRef.current?.scrollTo({ top: 0 });
+    trap.current?.scrollTo({ top: 0 });
   };
-
-  const present = useSheetBehaviour(onClose); // Escape closes it, unless Edit is open on top
 
   async function remove() {
     if (!window.confirm(`Delete “${recipe.title}”?`)) return;
@@ -229,15 +228,17 @@ export function RecipeSheet({
       exit={{ opacity: 0 }}
       transition={FADE}
     >
-      <div className="absolute inset-0 bg-zinc-950/45" onClick={onClose} />
+      <div className="absolute inset-0 bg-zinc-950/45" onClick={onClose} aria-hidden />
       <motion.div
-        ref={sheetRef}
+        ref={trap}
         role="dialog"
+        aria-modal="true"
         aria-label={recipe.title}
+        tabIndex={-1}
         initial={{ y: 32, opacity: 0 }}
         animate={{ y: 0, opacity: 1, transition: SHEET_IN }}
         exit={{ y: 32, opacity: 0, transition: SHEET_OUT }}
-        className="relative max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-2xl sm:rounded-3xl sm:p-7 dark:bg-zinc-900"
+        className="relative max-h-[92dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl outline-none sm:max-w-2xl sm:rounded-3xl sm:p-7 dark:bg-zinc-900"
       >
         <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-zinc-200 sm:hidden dark:bg-zinc-700" />
 
@@ -293,7 +294,7 @@ export function RecipeSheet({
             </span>
           ) : (
             <Button variant="secondary" onClick={() => void toggleSave(recipe)}>
-              {recipe.saved ? <BookmarkCheck className="size-4 text-emerald-600" /> : <Bookmark className="size-4" />}
+              {recipe.saved ? <BookmarkCheck className="size-4 text-emerald-600 dark:text-emerald-400" /> : <Bookmark className="size-4" />}
               {recipe.saved ? "Saved" : "Save recipe"}
             </Button>
           )}
