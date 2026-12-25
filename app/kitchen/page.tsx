@@ -10,6 +10,7 @@ import { useItemDialog } from "@/components/item-dialog";
 import { RingSwatch } from "@/components/item-photo";
 import { ItemRow, ItemTile, QuickSheet } from "@/components/kitchen-item";
 import { LOCATION_UI } from "@/components/location-ui";
+import { UseFirstBed } from "@/components/use-first-bed";
 import { Button } from "@/components/ui";
 import { answerFor, isQuestion } from "@/lib/answer";
 import { useItems } from "@/lib/inventory";
@@ -168,12 +169,15 @@ function Kitchen() {
 
   return (
     <div>
-      <div className="flex items-end justify-between gap-3 pt-2 md:pt-0">
-        <div>
-          <h1 className="font-display text-4xl font-extrabold tracking-[-0.045em] md:text-5xl">Kitchen</h1>
-          <p className="mt-1 text-sm text-zinc-500">{items.length} item{items.length === 1 ? "" : "s"} on {Math.max(0, shelves.length - 1)} shelf{Math.max(0, shelves.length - 1) === 1 ? "" : "s"}</p>
+      <div className="flex items-end justify-between gap-3 border-b-2 border-emerald-950 pb-4 pt-2 dark:border-emerald-300 md:pt-0">
+        <div className="min-w-0">
+          <p className="folio text-emerald-800 dark:text-emerald-300">The pantry index</p>
+          <h1 className="mt-2 font-display text-[2.6rem] font-semibold leading-none tracking-[-0.025em] md:text-[3.35rem]">Kitchen</h1>
+          <p className="mt-2 text-sm text-zinc-500">
+            {items.length} item{items.length === 1 ? "" : "s"} on {Math.max(0, shelves.length - 1)} shelf{Math.max(0, shelves.length - 1) === 1 ? "" : "s"}
+          </p>
         </div>
-        <div className="flex rounded-xl border-[1.5px] border-zinc-300 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900" role="group" aria-label="View">
+        <div className="flex shrink-0 rounded-xl border-[1.5px] border-zinc-300 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900" role="group" aria-label="View">
           {(
             [
               ["tiles", LayoutGrid, "Tiles"],
@@ -186,7 +190,7 @@ function Kitchen() {
               aria-pressed={view === v}
               aria-label={label}
               onClick={() => pickView(v)}
-              className={cn("grid h-10 w-11 place-items-center rounded-lg transition", view === v ? "bg-emerald-800 text-white dark:bg-emerald-600" : "text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800")}
+              className={cn("grid h-10 w-11 place-items-center rounded-lg transition", view === v ? "bg-emerald-950 text-white dark:bg-emerald-300 dark:text-emerald-950" : "text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800")}
             >
               <Icon className="size-[18px]" aria-hidden />
             </button>
@@ -289,6 +293,8 @@ function Kitchen() {
 
       {answer && <AnswerCard answer={answer} className="mb-4" />}
 
+      {!q.trim() && shelf === "all" && filter === "everything" && <UseFirstBed items={items} />}
+
       {view === "list" && visible.length > 0 && (
         <p className="mb-3 flex items-center gap-1.5 text-xs text-zinc-500">
           <Hand className="size-3.5" aria-hidden /> Swipe right: used one · left: add to list · hold: more
@@ -332,7 +338,7 @@ function Kitchen() {
             return (
               <section key={loc}>
                 {shelf === "all" && (
-                  <h2 className="mb-3 flex items-center gap-2.5 font-display text-base font-extrabold tracking-tight">
+                  <h2 className="mb-3 flex items-center gap-2.5 font-display text-xl font-semibold tracking-[-0.02em]">
                     <span className={cn("grid size-8 place-items-center rounded-lg", tint)}>
                       <Icon className="size-4" aria-hidden />
                     </span>

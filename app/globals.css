@@ -74,7 +74,7 @@
 
 @theme inline {
   --font-sans: var(--font-nunito), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-newsreader), Georgia, "Times New Roman", serif;
 }
 
 :root {
@@ -122,9 +122,58 @@ body {
   background-size: 18px 18px;
 }
 
-/* A printed-label lift: a hard offset shadow, not the usual soft drop shadow. */
+/* Printed-label lift: a hard offset shadow, not the usual soft drop shadow. */
 .label-lift {
   box-shadow: 3px 3px 0 0 color-mix(in srgb, var(--color-emerald-950) 18%, transparent);
+}
+
+/*
+ * Kitchen-ledger furniture. Pantrio's pages read as ruled register sheets: a small
+ * filing label, a paper surface with one firm edge, and a graph-paper ground for
+ * recipe notes. All of it is built from the theme tokens, so light/dark and the
+ * five palettes carry through unchanged.
+ */
+@layer components {
+  .folio {
+    font-family: var(--font-sans);
+    font-size: 0.6875rem;
+    font-weight: 800;
+    line-height: 1.25;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+  }
+
+  .ledger-sheet {
+    border: 1px solid var(--color-zinc-200);
+    border-radius: 0.875rem;
+    background-color: #fff;
+    box-shadow: 0 1px 0 0 color-mix(in srgb, var(--color-emerald-950) 5%, transparent);
+  }
+  .dark .ledger-sheet {
+    border-color: var(--color-zinc-800);
+    background-color: var(--color-zinc-900);
+    box-shadow: none;
+  }
+
+  /*
+   * Recipe notes sit on a faint 6 mm graph-paper grid.
+   */
+  .lab-sheet {
+    border: 1px solid var(--color-zinc-200);
+    border-radius: 0.875rem;
+    background-color: #fff;
+    background-image:
+      linear-gradient(to right, color-mix(in srgb, var(--color-emerald-700) 7%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, var(--color-emerald-700) 7%, transparent) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  .dark .lab-sheet {
+    border-color: var(--color-zinc-800);
+    background-color: var(--color-zinc-900);
+    background-image:
+      linear-gradient(to right, color-mix(in srgb, var(--color-emerald-300) 7%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, var(--color-emerald-300) 7%, transparent) 1px, transparent 1px);
+  }
 }
 
 /* Ledger rules for section headings. */

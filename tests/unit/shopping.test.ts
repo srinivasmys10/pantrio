@@ -9,7 +9,7 @@ vi.mock("react", async (orig) => ({ ...(await orig<typeof import("react")>()), u
 vi.mock("@tanstack/react-query", () => ({ useQuery: vi.fn(), useQueryClient: () => qc }));
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: userId ? { id: userId } : null }) }));
 
-import { SHOPPING_KEY, applyListOps, isOnList, useShoppingActions } from "@/lib/shopping";
+import { SHOPPING_KEY, applyListOps, isOnList, listSuggestions, useShoppingActions } from "@/lib/shopping";
 import { readOps } from "@/lib/offline";
 import type { ListEntry } from "@/lib/types";
 
@@ -63,6 +63,28 @@ describe("isOnList", () => {
   it("doesn't treat a different product as the same", () => {
     expect(isOnList([entry({ name: "Peas" })], "Peanut Butter")).toBe(false);
     expect(isOnList([entry({ name: "Eggplant" })], "Eggs")).toBe(false);
+  });
+});
+
+describe("listSuggestions", () => {
+  const listed = (name: string) => entry({ name });
+  it("suggests low and finished items alphabetically, skipping what's already listed", () => {
+    const ok = makeItem({ name: "Apples", category: "Produce", quantity: 5, low_threshold: 1 });
+    const low = makeItem({ name: "Zucchini", category: "Produce", quantity: 1, low_threshold: 1 });
+    const out = makeItem({ name: "Eggs", category: "Dairy & Eggs", quantity: 0 });
+    const onList = makeItem({ name: "Milk", category: "Dairy & Eggs", quantity: 0 });
+    const got = listSuggestions([ok, low, out, onList], [listed(" milk ")]);
+    expect(got.map((s) => s.item.name)).toEqual(["Eggs", "Zucchini"]);
+    expect(got.map((s) => s.stock.status)).toEqual(["out", "low"]);
+  });
+  it("hides a dismissed suggestion until the item is next bought or confirmed", () => {
+    const dismissed = makeItem({
+      name: "Zucchini", category: "Produce", quantity: 1, low_threshold: 1,
+      purchase_date: "2026-12-01", list_dismissed_at: "2026-12-05T10:00:00.000Z",
+    });
+    expect(listSuggestions([dismissed], [])).toEqual([]);
+    expect(listSuggestions([{ ...dismissed, purchase_date: "2026-12-06" }], [])).toHaveLength(1);
+    expect(listSuggestions([{ ...dismissed, confirmed_at: "2026-12-06T10:00:00.000Z" }], [])).toHaveLength(1);
   });
 });
 
@@ -146,6 +168,26 @@ describe("changing entries", () => {
     expect(list.entries()[0].checked).toBe(true);
     list.toggle(list.entries()[0]);
     expect(list.entries()[0].checked).toBe(false);
+  });
+  it("setChecked ticks from the latest entry, so Undo after a sync still settles on the right state", () => {
+    list.add("Eggs");
+    const first = list.entries()[0];
+    list.setChecked(first, true);
+    expect(list.entries()[0].checked).toBe(true);
+    list.setChecked(first, false);
+    expect(list.entries()[0].checked).toBe(false);
+  });
+  it("setChecked is a no-op for an unchanged state, a parked entry, or an entry already gone", () => {
+    list.add("Eggs");
+    const entry = list.entries()[0];
+    const queued = outbox().length;
+    list.setChecked(entry, false);
+    expect(outbox()).toHaveLength(queued);
+    list.remove(entry);
+    const afterRemove = outbox().length;
+    list.setChecked(entry, true);
+    expect(outbox()).toHaveLength(afterRemove);
+    expect(list.entries()).toEqual([]);
   });
   it("setQuantity clamps to at least 1, rounds, and does nothing if unchanged", () => {
     list.add("Eggs", { quantity: 2 });

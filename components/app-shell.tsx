@@ -59,8 +59,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link href="/" aria-label="Pantrio home" className="rounded-xl">
             <Logo className="px-2 py-1" textClassName="text-white" />
           </Link>
-          <p className="mt-1 px-2 text-[10px] font-bold tracking-[0.16em] text-emerald-200/60">KITCHEN LEDGER</p>
-          <Button variant="accent" className="mt-6 w-full justify-start" onClick={() => openCapture()} aria-label="Add: receipt, barcode, voice or type">
+          <p className="mt-1 border-b border-white/10 px-2 pb-4 font-display text-sm italic text-emerald-100/65">A register of what&apos;s at home.</p>
+          <Button variant="accent" className="mt-4 w-full justify-start" onClick={() => openCapture()} aria-label="Add: receipt, barcode, voice or type">
             <Plus className="size-4" /> Add{" "}
             <span className="ml-auto text-[10px] font-bold text-emerald-950">receipt · barcode · voice</span>
           </Button>
