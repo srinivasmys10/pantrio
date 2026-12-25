@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { Bricolage_Grotesque, Nunito_Sans } from "next/font/google";
+import { Newsreader, Nunito_Sans } from "next/font/google";
 import { Providers } from "@/components/providers";
 import { themeScript } from "@/lib/theme-script";
 import "./globals.css";
 
 const body = Nunito_Sans({ subsets: ["latin"], variable: "--font-nunito", display: "swap" });
-const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-bricolage", display: "swap" });
+const display = Newsreader({ subsets: ["latin"], variable: "--font-newsreader", display: "swap", style: ["normal", "italic"] });
 
 export const metadata: Metadata = {
   title: "Pantrio",

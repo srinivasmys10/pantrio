@@ -86,8 +86,9 @@ export function RecipeCard({ recipe, kitchen, onOpen }: { recipe: Recipe; kitche
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.16 }}
-      className="group relative flex flex-col rounded-2xl border border-zinc-200/90 bg-white p-4 transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-[3px_3px_0_0_rgba(6,37,36,0.08)] dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700"
+      className="group relative flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white p-4 pl-5 transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-[3px_3px_0_0_rgba(6,37,36,0.08)] dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700"
     >
+      <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-orange-400 dark:bg-orange-500/80" />
       {isOwn(recipe) ? (
         <span
           title="Your recipe: kept until you delete it"
@@ -120,7 +121,7 @@ export function RecipeCard({ recipe, kitchen, onOpen }: { recipe: Recipe; kitche
         <div className="flex items-start gap-3 pr-10">
           <span className="grid size-14 shrink-0 place-items-center rounded-xl border border-amber-200/70 bg-amber-50 text-3xl dark:border-amber-500/20 dark:bg-amber-500/10">{recipe.emoji ?? "🍳"}</span>
           <div className="min-w-0">
-            <h2 className="line-clamp-2 font-display text-lg font-extrabold leading-snug tracking-tight">{recipe.title}</h2>
+            <h2 className="line-clamp-2 font-display text-xl font-semibold leading-snug tracking-[-0.015em]">{recipe.title}</h2>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
               {recipe.minutes && (
                 <span className="inline-flex items-center gap-1">

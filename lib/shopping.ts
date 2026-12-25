@@ -7,6 +7,7 @@ import { enqueueMany, readOps, requestSync, round2, uuid, type Op } from "./offl
 import { readSaved, saveLater } from "./saved";
 import { supabase } from "./supabase";
 import type { Item, ListEntry } from "./types";
+import { isDismissed, stockOf, type Stock } from "./stock";
 import { containsWords, nameKey } from "./utils";
 
 /**
@@ -59,6 +60,15 @@ export const isOnList = (entries: ListEntry[], name: string) => {
   const key = nameKey(name);
   return entries.some((e) => !e.checked && nameKey(e.name) === key);
 };
+
+/** Kitchen items worth suggesting: low or finished, not already listed, and not dismissed since the last buy/check. */
+export function listSuggestions(items: Item[], entries: ListEntry[]): { item: Item; stock: Stock }[] {
+  const listed = new Set(entries.map((e) => nameKey(e.name)));
+  return items
+    .map((item) => ({ item, stock: stockOf(item) }))
+    .filter(({ item, stock }) => stock.status !== "ok" && !listed.has(nameKey(item.name)) && !isDismissed(item))
+    .sort((a, b) => a.item.name.localeCompare(b.item.name));
+}
 
 export type AddResult = "added" | "exists" | "invalid";
 
@@ -151,6 +161,13 @@ export function useShoppingActions() {
 
       toggle(entry: ListEntry) {
         commit([{ id: uuid(), kind: "list_update", entryId: entry.id, patch: { checked: !entry.checked } }]);
+      },
+
+      /** Sets the ticked state from the latest entry, so a toast's Undo can't replay an old toggle. */
+      setChecked(entry: ListEntry, checked: boolean) {
+        const now = current().find((e) => e.id === entry.id);
+        if (!now || now.checked === checked) return;
+        commit([{ id: uuid(), kind: "list_update", entryId: entry.id, patch: { checked } }]);
       },
 
       setQuantity(entry: ListEntry, quantity: number) {

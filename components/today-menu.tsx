@@ -39,19 +39,19 @@ export function TodayMenu({ className }: { className?: string }) {
     <Link
       href="/recipes?tab=week"
       className={cn(
-        "flex w-full items-center gap-3 rounded-2xl border border-zinc-200/90 bg-white p-4 transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-[3px_3px_0_0_rgba(6,37,36,0.08)] md:p-5 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700",
+        "ledger-sheet group flex w-full items-start gap-3 p-4 text-left transition hover:-translate-y-0.5 hover:border-zinc-300 dark:hover:border-zinc-700",
         className,
       )}
     >
       <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-orange-50 text-2xl dark:bg-orange-500/10">{list[0]?.emoji ?? "🗓️"}</span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[11px] font-bold tracking-wide text-zinc-500">On the menu today</span>
+        <span className="folio block text-zinc-500">On the menu today</span>
         {list.length ? (
-          <>
+          <span className="mt-1 block">
             {list.slice(0, 3).map((e) => {
               const cook = cookName(e.cook_id);
               return (
-                <span key={e.id} className={cn("block truncate font-bold", e.cooked_at && "text-zinc-500")}>
+                <span key={e.id} className={cn("block truncate text-sm font-bold", e.cooked_at && "text-zinc-500")}>
                   {e.cooked_at && <Check className="mr-1 inline size-4 text-emerald-600 dark:text-emerald-400" strokeWidth={3} />}
                   {e.title}{" "}
                   <span className="font-normal text-zinc-500">
@@ -62,12 +62,12 @@ export function TodayMenu({ className }: { className?: string }) {
               );
             })}
             {list.length > 3 && <span className="block text-sm text-zinc-500">+{list.length - 3} more</span>}
-          </>
+          </span>
         ) : (
-          <>
-            <span className="block font-bold">Nothing planned yet</span>
+          <span className="mt-1 block">
+            <span className="block font-display text-lg font-semibold leading-tight">Nothing planned yet</span>
             <span className="block truncate text-sm text-zinc-500">Plan the week&apos;s meals with your household</span>
-          </>
+          </span>
         )}
         {defrost.list.length > 0 && (
           <span className="mt-1.5 flex items-start gap-1.5 text-sm font-semibold text-sky-700 dark:text-sky-300">
@@ -78,7 +78,7 @@ export function TodayMenu({ className }: { className?: string }) {
           </span>
         )}
       </span>
-      <ChevronRight className="size-5 shrink-0 text-zinc-500" />
+      <ChevronRight className="mt-0.5 size-5 shrink-0 text-zinc-500 transition group-hover:translate-x-0.5" />
     </Link>
   );
 }

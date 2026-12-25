@@ -93,6 +93,7 @@ export default function RecipesPage() {
   const latestBatch = ideas[0]?.batch_id;
   const latest = ideas.filter((r) => r.batch_id === latestBatch);
   const earlier = ideas.filter((r) => r.batch_id !== latestBatch);
+  const cookedCount = useMemo(() => recipes.reduce((n, r) => n + (r.cooked_count ?? 0), 0), [recipes]);
   const newestAt = recipes.reduce((m, r) => Math.max(m, Date.parse(r.created_at) || 0), 0);
   const outOfDate = pantry.freshIsRecent && pantry.fresh.length > 0 && freshSignal(pantry) > newestAt;
   const open = recipes.find((r) => r.id === openId) ?? null;
@@ -162,15 +163,23 @@ export default function RecipesPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3 pt-2 md:pt-0">
-        <div>
-          <h1 className="font-display text-4xl font-extrabold leading-[0.98] tracking-[-0.045em] md:text-5xl">
-            {tab === "week" ? "This week's menu" : "Recipe ideas"}
+      <header className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-emerald-950 pb-4 pt-2 dark:border-emerald-300 md:pt-0">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <p className="folio text-orange-700 dark:text-orange-300">The kitchen notebook</p>
+            <p className="font-display text-sm italic text-zinc-500">
+              {saved.length} kept · {cookedCount} cooked
+            </p>
+          </div>
+          <h1 className="mt-2 font-display text-[2.6rem] font-semibold leading-[0.98] tracking-[-0.025em] md:text-[3.35rem]">
+            {tab === "week" ? "This week's menu" : tab === "ideas" ? "Recipe ideas" : "What worked"}
           </h1>
-          <p className="mt-1.5 text-sm text-zinc-500">
+          <p className="mt-2 text-sm text-zinc-500">
             {tab === "week"
               ? "What you're cooking each day. Everyone in your household sees the same plan."
-              : "Made for the fresh food you bought recently and the staples you still have."}
+              : tab === "ideas"
+                ? "Fresh ideas built from what's in your kitchen. Try one and see how it goes."
+                : "The recipes you kept, most recently cooked first. Cook again, or change one and make it yours."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -187,7 +196,7 @@ export default function RecipesPage() {
             </Button>
           )}
         </div>
-      </div>
+      </header>
 
       <TabBar tab={tab} onChange={setTab} ideas={ideas.length} saved={saved.length} />
 
@@ -195,7 +204,7 @@ export default function RecipesPage() {
       {tab === "week" ? (
         <WeekPlan />
       ) : (
-        <>
+        <div className="lab-sheet space-y-5 p-4 sm:p-5">
 
       {/* What the ideas are based on */}
       <Card className="p-4">
@@ -340,7 +349,7 @@ export default function RecipesPage() {
         </Grid>
       )}
 
-        </>
+        </div>
       )}
       </div>
 
@@ -376,7 +385,7 @@ function TabBar({ tab, onChange, ideas, saved }: { tab: Tab; onChange: (t: Tab) 
     ["saved", `Saved${saved ? ` (${saved})` : ""}`],
   ];
   return (
-    <div role="tablist" aria-label="Recipes" className="flex w-full max-w-md gap-1 rounded-xl border border-zinc-200 bg-zinc-100/80 p-1 text-sm font-bold dark:border-zinc-800 dark:bg-zinc-900">
+    <div role="tablist" aria-label="Recipes" className="no-scrollbar flex w-full gap-5 overflow-x-auto border-b border-zinc-300 text-sm font-bold dark:border-zinc-700">
       {tabs.map(([id, label], i) => (
         <button
           key={id}
@@ -400,10 +409,10 @@ function TabBar({ tab, onChange, ideas, saved }: { tab: Tab; onChange: (t: Tab) 
             e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
           }}
           className={cn(
-            "min-h-10 flex-1 shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 transition",
+            "-mb-px min-h-10 shrink-0 whitespace-nowrap border-b-2 px-0.5 pb-2 pt-1.5 transition",
             tab === id
-              ? "bg-emerald-950 text-white shadow-[0_1px_0_0_rgba(6,37,36,0.3)] dark:bg-emerald-300 dark:text-emerald-950"
-              : "text-zinc-600 hover:bg-white hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100",
+              ? "border-emerald-950 text-zinc-950 dark:border-emerald-300 dark:text-white"
+              : "border-transparent text-zinc-500 hover:border-zinc-300 hover:text-zinc-900 dark:hover:border-zinc-600 dark:hover:text-zinc-100",
           )}
         >
           {label}
@@ -440,7 +449,7 @@ function IngredientGroup({
 }) {
   return (
     <div>
-      <p className="text-xs font-bold text-zinc-600 dark:text-zinc-300">{title}</p>
+      <p className="folio text-orange-700 dark:text-orange-300">{title}</p>
       {chips.length === 0 ? (
         <p className="mt-1.5 text-sm text-zinc-500">{empty}</p>
       ) : (

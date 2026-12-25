@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import { m as motion, useMotionValue, useTransform } from "framer-motion";
-import { Check, ChevronRight, ListPlus, Minus, Plus, ScanLine, Share2, ShoppingBasket, Sparkles, Trash2 } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, ListPlus, Minus, Plus, ScanLine, Share2, ShoppingBasket, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
+import { useItemDialog } from "@/components/item-dialog";
 import { Badge, Button, Card, Input, buttonClass } from "@/components/ui";
 import { useInventory, useItems } from "@/lib/inventory";
-import { useShoppingActions, useShoppingList } from "@/lib/shopping";
+import { listSuggestions, useShoppingActions, useShoppingList } from "@/lib/shopping";
 import { levelLabel, stockOf, type Stock } from "@/lib/stock";
 import type { Item, ListEntry, NewItem } from "@/lib/types";
 import { cn, emojiFor, expiryLabel, formatMoney, formatQty, isExpiringSoon, nameKey, todayISO } from "@/lib/utils";
@@ -30,6 +31,7 @@ export default function ShoppingPage() {
   const shopping = useShoppingActions();
   const inv = useInventory();
   const [text, setText] = useState("");
+  const [openRow, setOpenRow] = useState<string | null>(null);
 
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const byName = useMemo(() => new Map(items.map((i) => [nameKey(i.name), i])), [items]);
@@ -37,15 +39,7 @@ export default function ShoppingPage() {
 
   const toBuy = useMemo(() => list.filter((e) => !e.checked).sort((a, b) => a.created_at.localeCompare(b.created_at)), [list]);
   const inTrolley = useMemo(() => list.filter((e) => e.checked), [list]);
-  const listed = useMemo(() => new Set(list.map((e) => nameKey(e.name))), [list]);
-  const suggestions = useMemo(
-    () =>
-      items
-        .map((i) => ({ item: i, stock: stockOf(i) }))
-        .filter(({ item, stock }) => stock.status !== "ok" && !listed.has(nameKey(item.name)))
-        .sort((a, b) => a.item.name.localeCompare(b.item.name)),
-    [items, listed],
-  );
+  const suggestions = useMemo(() => listSuggestions(items, list), [items, list]);
   const useSoon = useMemo(() => items.filter(isExpiringSoon), [items]);
 
   const estimate = useMemo(() => {
@@ -67,6 +61,7 @@ export default function ShoppingPage() {
    */
   function removeEntries(entries: ListEntry[], label?: string) {
     if (!entries.length) return;
+    setOpenRow(null);
     const dismissed: { item: Item; before: string | null }[] = [];
     for (const e of entries) {
       const item = e.auto_key ? itemFor(e) : undefined;
@@ -85,6 +80,20 @@ export default function ShoppingPage() {
           shopping.restore(entries);
           for (const d of dismissed) inv.update({ ...d.item, list_dismissed_at: "" }, { list_dismissed_at: d.before });
         },
+      },
+    });
+  }
+
+  /** Hide a suggestion for this cycle; it comes back after the item is next bought or confirmed. */
+  function dismissSuggestion(item: Item) {
+    const before = item.list_dismissed_at ?? null;
+    inv.update(item, { list_dismissed_at: new Date().toISOString() });
+    toast(`${item.name} hidden from suggestions`, {
+      id: "pp-suggestion-dismiss",
+      description: "We'll suggest it again after you next buy it.",
+      action: {
+        label: "Undo",
+        onClick: () => inv.update({ ...item, list_dismissed_at: "" }, { list_dismissed_at: before }),
       },
     });
   }
@@ -154,10 +163,26 @@ export default function ShoppingPage() {
     );
   }
 
+  /** Ticking is deliberate (the checkbox only); moving sections gets an immediate Undo. */
+  function toggleEntry(entry: ListEntry) {
+    const next = !entry.checked;
+    shopping.setChecked(entry, next);
+    setOpenRow(null);
+    if (next) {
+      toast(`Ticked off ${entry.name}`, {
+        id: "pp-list-tick",
+        description: "Moved to your trolley.",
+        action: { label: "Undo", onClick: () => shopping.setChecked(entry, false) },
+      });
+    }
+  }
+
   const rowProps = (e: ListEntry) => ({
     entry: e,
     item: itemFor(e),
-    onToggle: () => shopping.toggle(e),
+    expanded: openRow === e.id,
+    onExpand: () => setOpenRow((id) => (id === e.id ? null : e.id)),
+    onToggle: () => toggleEntry(e),
     onQty: (q: number) => shopping.setQuantity(e, q),
     onRemove: () => removeEntries([e]),
   });
@@ -167,7 +192,7 @@ export default function ShoppingPage() {
       <div className="flex items-end justify-between gap-4 pt-2 md:pt-0">
         <div>
           <h1 className="font-display text-4xl font-extrabold tracking-[-0.045em] md:text-5xl">Shopping list</h1>
-          <p className="mt-1 text-sm text-zinc-500">Tap to tick off in the store. Finished items are added for you.</p>
+          <p className="mt-1 text-sm text-zinc-500">Tick off in the store. Tap an item to unfold it. Finished items are added for you.</p>
         </div>
         {toBuy.length > 0 && (
           <Button variant="secondary" onClick={share} aria-label="Share shopping list">
@@ -250,9 +275,7 @@ export default function ShoppingPage() {
               ))}
             </ul>
             <p className="mt-2 px-1 text-xs text-zinc-500">
-              <span className="md:hidden">Swipe left on an item, or tap </span>
-              <span className="hidden md:inline">Tap </span>
-              <Trash2 className="inline size-3 align-[-1px]" /> to remove it.
+              Swipe left on an item, or unfold it to change quantity or remove it.
               {estimate.priced > 0 && (
                 <>
                   {" "}
@@ -307,7 +330,7 @@ export default function ShoppingPage() {
                 variant="ghost"
                 onClick={() => {
                   const n = shopping.addItems(suggestions.map((s) => s.item));
-                  toast.success(`Added ${n} item${n === 1 ? "" : "s"} to your list`);
+                  toast(`Added ${n} item${n === 1 ? "" : "s"} to your list`);
                 }}
               >
                 <ListPlus className="size-4" /> Add all
@@ -327,8 +350,18 @@ export default function ShoppingPage() {
                       {last && <span className="truncate">Last {last}</span>}
                     </p>
                   </div>
-                  <Button size="sm" variant="secondary" onClick={() => shopping.add(i.name, { item: i })}>
-                    <Plus className="size-4" /> Add
+                  <Button size="sm" variant="secondary" onClick={() => shopping.add(i.name, { item: i })} className="shrink-0">
+                    <Plus className="size-4" aria-hidden /> Add
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    onClick={() => dismissSuggestion(i)}
+                    aria-label={`Hide ${i.name} from suggestions`}
+                    title="Hide suggestion"
+                    className="shrink-0"
+                  >
+                    <X className="size-4" aria-hidden />
                   </Button>
                 </li>
               );
@@ -371,21 +404,27 @@ const SWIPE_DELETE = 96;
 function EntryRow({
   entry,
   item,
+  expanded,
+  onExpand,
   onToggle,
   onQty,
   onRemove,
 }: {
   entry: ListEntry;
   item?: Item;
+  expanded: boolean;
+  onExpand: () => void;
   onToggle: () => void;
   onQty: (q: number) => void;
   onRemove: () => void;
 }) {
   const qty = Number(entry.quantity);
+  const { openItem } = useItemDialog();
   const stock = item ? stockOf(item) : null;
   const last = item ? lastBought(item) : null;
   const base = item && stock ? [stockText(item, stock), last ? `last ${last}` : null].filter(Boolean).join(" · ") : "Not in your kitchen yet";
   const info = entry.note ? `${entry.note} · ${base}` : base;
+  const panelId = `entry-panel-${entry.id}`;
 
   // Swipe left to delete (phones). The red "Remove" area is revealed underneath.
   const x = useMotionValue(0);
@@ -410,61 +449,145 @@ function EntryRow({
         onDragEnd={(_, info) => {
           if (info.offset.x < -SWIPE_DELETE || info.velocity.x < -700) onRemove();
         }}
-        className={cn("relative flex touch-pan-y items-center gap-3 px-3 py-2.5 sm:px-4", entry.checked ? "bg-zinc-50/80 dark:bg-zinc-800/40" : "bg-white dark:bg-zinc-900")}
+        className={cn("relative touch-pan-y", entry.checked ? "bg-zinc-50/80 dark:bg-zinc-800/40" : "bg-white dark:bg-zinc-900")}
       >
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={entry.checked}
-          aria-label={entry.checked ? `Untick ${entry.name}` : `Tick off ${entry.name}`}
-          onClick={onToggle}
-          className={cn(
-            "grid size-8 shrink-0 place-items-center rounded-lg border-2 transition active:scale-90",
-            entry.checked ? "border-emerald-700 bg-emerald-700 text-white dark:border-emerald-500 dark:bg-emerald-500" : "border-zinc-300 hover:border-emerald-600 dark:border-zinc-600 dark:hover:border-emerald-400",
-          )}
-        >
-          {entry.checked && <Check className="size-4" strokeWidth={3} />}
-        </button>
-        <button type="button" onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-3 py-1 text-left">
-          <span className={cn("text-2xl", entry.checked && "opacity-50")}>{emojiFor(entry.name, item?.category)}</span>
-          <span className="min-w-0">
-            <span className={cn("flex items-center gap-1.5 font-medium", entry.checked && "text-zinc-500 line-through")}>
-              <span className="truncate">
-                {entry.name}
-                {entry.checked && qty > 1 && ` ×${formatQty(qty)}`}
-              </span>
-              {entry.auto_key && !entry.checked && (
-                <span
-                  title="Added automatically because it's finished or probably finished"
-                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 no-underline dark:bg-sky-500/15 dark:text-sky-300"
-                >
-                  <Sparkles className="size-2.5" /> Auto
+        <div className="flex items-start gap-2.5 px-3 py-3 sm:items-center sm:gap-3 sm:px-4 sm:py-2.5">
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={entry.checked}
+            aria-label={entry.checked ? `Untick ${entry.name}` : `Tick off ${entry.name}`}
+            onClick={onToggle}
+            className={cn(
+              "mt-0.5 grid size-10 shrink-0 place-items-center rounded-lg border-2 transition active:scale-90 sm:mt-0 sm:size-8",
+              entry.checked
+                ? "border-emerald-700 bg-emerald-700 text-white dark:border-emerald-500 dark:bg-emerald-500"
+                : "border-zinc-300 hover:border-emerald-600 dark:border-zinc-600 dark:hover:border-emerald-400",
+            )}
+          >
+            {entry.checked && <Check className="size-5 sm:size-4" strokeWidth={3} aria-hidden />}
+          </button>
+
+          <button
+            type="button"
+            onClick={onExpand}
+            aria-expanded={expanded}
+            aria-controls={panelId}
+            title={expanded ? "Fold item" : "Unfold item"}
+            className="flex min-w-0 flex-1 items-start gap-2.5 rounded-lg py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 sm:items-center sm:gap-3"
+          >
+            <span aria-hidden className={cn("shrink-0 text-2xl leading-none", entry.checked && "opacity-50")}>
+              {emojiFor(entry.name, item?.category)}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className={cn("flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[15px] font-bold leading-snug", entry.checked && "text-zinc-500 line-through")}>
+                <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+                  {entry.name}
+                  {entry.checked && qty > 1 && ` ×${formatQty(qty)}`}
                 </span>
+                {entry.auto_key && !entry.checked && (
+                  <span
+                    title="Added automatically because it's finished or probably finished"
+                    className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 no-underline dark:bg-sky-500/15 dark:text-sky-300"
+                  >
+                    <Sparkles className="size-2.5" aria-hidden /> Auto
+                  </span>
+                )}
+              </span>
+              {!entry.checked && (
+                <span className="mt-0.5 block break-words text-xs leading-relaxed text-zinc-500 [overflow-wrap:anywhere]">{info}</span>
               )}
             </span>
-            {!entry.checked && <span className="block truncate text-xs text-zinc-500">{info}</span>}
-          </span>
-        </button>
-        {!entry.checked && (
-          <div className="flex shrink-0 items-center rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-800">
-            <button type="button" aria-label={`Fewer ${entry.name}`} disabled={qty <= 1} onClick={() => onQty(qty - 1)} className="grid size-8 place-items-center rounded-md transition hover:bg-white disabled:opacity-30 dark:hover:bg-zinc-700">
-              <Minus className="size-3.5" aria-hidden />
-            </button>
-            <span className="w-6 text-center text-sm font-bold tabular-nums" aria-live="polite">{formatQty(qty)}</span>
-            <button type="button" aria-label={`More ${entry.name}`} onClick={() => onQty(qty + 1)} className="grid size-8 place-items-center rounded-md transition hover:bg-white dark:hover:bg-zinc-700">
-              <Plus className="size-3.5" aria-hidden />
-            </button>
-          </div>
-        )}
-        <button
-          type="button"
-          aria-label={`Remove ${entry.name} from the list`}
-          title="Remove from list"
-          onClick={onRemove}
-          className="grid size-9 shrink-0 place-items-center rounded-lg text-zinc-500 transition hover:bg-rose-50 hover:text-rose-700 active:scale-90 dark:text-zinc-500 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+            {!entry.checked && qty > 1 && (
+              <span className="shrink-0 rounded-md bg-zinc-100 px-1.5 py-0.5 text-xs font-bold tabular-nums text-zinc-600 sm:hidden dark:bg-zinc-800 dark:text-zinc-300">
+                ×{formatQty(qty)}
+              </span>
+            )}
+            <ChevronDown
+              className={cn("mt-1 size-4 shrink-0 text-zinc-400 transition-transform sm:mt-0", expanded && "rotate-180")}
+              aria-hidden
+            />
+          </button>
+
+          {!entry.checked && (
+            <div className="hidden shrink-0 items-center rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 sm:flex dark:border-zinc-700 dark:bg-zinc-800">
+              <button
+                type="button"
+                aria-label={`Fewer ${entry.name}`}
+                disabled={qty <= 1}
+                onClick={() => onQty(qty - 1)}
+                className="grid size-8 place-items-center rounded-md transition hover:bg-white disabled:opacity-30 dark:hover:bg-zinc-700"
+              >
+                <Minus className="size-3.5" aria-hidden />
+              </button>
+              <span className="w-6 text-center text-sm font-bold tabular-nums" aria-live="polite">{formatQty(qty)}</span>
+              <button
+                type="button"
+                aria-label={`More ${entry.name}`}
+                onClick={() => onQty(qty + 1)}
+                className="grid size-8 place-items-center rounded-md transition hover:bg-white dark:hover:bg-zinc-700"
+              >
+                <Plus className="size-3.5" aria-hidden />
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div
+          id={panelId}
+          hidden={!expanded}
+          className="border-t border-zinc-200/70 px-3 pb-3 pt-2.5 sm:px-4 dark:border-zinc-800"
         >
-          <Trash2 className="size-[18px]" />
-        </button>
+          {entry.checked && (
+            <p className="mb-2 break-words text-xs leading-relaxed text-zinc-500 [overflow-wrap:anywhere]">{info}</p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {!entry.checked && (
+              <div className="flex items-center rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-800 sm:hidden">
+                <button
+                  type="button"
+                  aria-label={`Fewer ${entry.name}`}
+                  disabled={qty <= 1}
+                  onClick={() => onQty(qty - 1)}
+                  className="grid size-9 place-items-center rounded-md transition hover:bg-white disabled:opacity-30 dark:hover:bg-zinc-700"
+                >
+                  <Minus className="size-4" aria-hidden />
+                </button>
+                <span className="w-7 text-center text-sm font-bold tabular-nums" aria-live="polite">{formatQty(qty)}</span>
+                <button
+                  type="button"
+                  aria-label={`More ${entry.name}`}
+                  onClick={() => onQty(qty + 1)}
+                  className="grid size-9 place-items-center rounded-md transition hover:bg-white dark:hover:bg-zinc-700"
+                >
+                  <Plus className="size-4" aria-hidden />
+                </button>
+              </div>
+            )}
+            {item && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => openItem(item)}
+                aria-label={`Open item details for ${entry.name}`}
+              >
+                <ChevronRight className="size-4" aria-hidden /> Open item
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={onRemove}
+              aria-label={`Remove ${entry.name} from the list`}
+              className="text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10"
+            >
+              <Trash2 className="size-4" aria-hidden /> Remove
+            </Button>
+            {!item && !entry.checked && (
+              <span className="text-xs text-zinc-500">Not in your kitchen yet — tick it off here when it&apos;s in the trolley.</span>
+            )}
+          </div>
+        </div>
       </motion.div>
     </li>
   );

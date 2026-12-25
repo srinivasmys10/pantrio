@@ -98,11 +98,17 @@ export default function TodayPage() {
 
   return (
     <div className="pt-2 md:pt-0">
-      <p className="text-xs font-bold tracking-wide text-emerald-800 dark:text-emerald-300">{new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</p>
-      <h1 className="mt-1 max-w-2xl text-4xl font-extrabold leading-[0.98] tracking-[-0.045em] md:text-5xl">
-        {greeting()}
-        {firstName ? `, ${titleCase(firstName)}` : ""}
-      </h1>
+      <header className="border-b-2 border-emerald-950 pb-4 dark:border-emerald-300">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <p className="folio text-emerald-800 dark:text-emerald-300">The day&apos;s ledger</p>
+          <p className="font-display text-sm italic text-zinc-500">{new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</p>
+        </div>
+        <h1 className="mt-2 max-w-3xl font-display text-[2.6rem] font-semibold leading-[0.98] tracking-[-0.025em] md:text-[3.35rem]">
+          {greeting()}
+          {firstName ? `, ${titleCase(firstName)}` : ""}
+        </h1>
+        <p className="mt-3 max-w-xl text-sm text-zinc-500">What&apos;s at home, what needs using, and what to cook next.</p>
+      </header>
 
       {/* The main question, right here: type it and the answer appears under it. */}
       {items.length > 0 && <AskBar items={items} list={list} />}
@@ -118,31 +124,41 @@ export default function TodayPage() {
 
       {items.length > 0 && (
         <>
-          <div className="mb-3 mt-8 flex items-center gap-3">
-            <h2 className="font-display text-lg font-extrabold tracking-tight">Your kitchen</h2>
-            <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" aria-hidden />
+          <div className="mb-3 mt-9 flex items-end justify-between gap-3 border-b border-zinc-300 pb-2 dark:border-zinc-700">
+            <div>
+              <p className="folio text-emerald-800 dark:text-emerald-300">The pantry index</p>
+              <h2 className="mt-1 font-display text-2xl font-semibold leading-none tracking-[-0.02em]">Your kitchen</h2>
+            </div>
+            <span className="text-sm text-zinc-500">
+              {items.length} item{items.length === 1 ? "" : "s"}
+            </span>
           </div>
           <div className={cn("grid grid-cols-2 gap-2.5", shelves.length === 4 ? "sm:grid-cols-4" : "sm:grid-cols-3")}>
-            {shelves.map((s) => {
+            {shelves.map((s, i) => {
               const { icon: Icon, tint } = LOCATION_UI[s.loc];
               return (
                 <Link
                   key={s.loc}
                   href={`/kitchen?shelf=${s.loc}`}
                   className={cn(
-                    "group rounded-2xl border bg-white p-3.5 text-left transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-[3px_3px_0_0_rgba(6,37,36,0.08)] dark:bg-zinc-900 dark:hover:border-zinc-700",
-                    s.low ? "border-amber-300/70 dark:border-amber-500/30" : "border-zinc-200/90 dark:border-zinc-800",
+                    "ledger-sheet group flex flex-col p-3.5 text-left transition hover:-translate-y-0.5 hover:border-zinc-300 dark:hover:border-zinc-700",
+                    s.low && "border-amber-300/80 dark:border-amber-500/30",
                   )}
                 >
-                  <span className="flex items-center gap-2">
+                  <span className="flex items-start justify-between gap-2">
                     <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg", tint)}>
                       <Icon className="size-4" aria-hidden />
                     </span>
-                    <span className="font-display text-base font-extrabold leading-tight">{LOCATION_LABEL[s.loc]}</span>
+                    <span className="folio text-zinc-500">{String(i + 1).padStart(2, "0")}</span>
                   </span>
-                  <span className="mt-2.5 block text-sm text-zinc-500">{s.n} item{s.n === 1 ? "" : "s"}</span>
-                  <span className={cn("mt-1 block text-xs font-bold", s.low ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400")}>
-                    {s.low ? `${s.low} running low` : "All good"}
+                  <span className="mt-3 block font-display text-xl font-semibold leading-none">{LOCATION_LABEL[s.loc]}</span>
+                  <span className="mt-2 flex items-baseline justify-between gap-2">
+                    <span className="text-sm text-zinc-500">
+                      {s.n} item{s.n === 1 ? "" : "s"}
+                    </span>
+                    <span className={cn("text-xs font-bold", s.low ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400")}>
+                      {s.low ? `${s.low} running low` : "All good"}
+                    </span>
                   </span>
                 </Link>
               );
@@ -182,8 +198,8 @@ function AskBar({ items, list }: { items: Item[]; list: ReturnType<typeof useSho
         }}
         className="relative"
       >
-        <div className="flex items-center gap-2 rounded-2xl border-[1.5px] border-emerald-950/20 bg-white p-1.5 shadow-[0_2px_0_0_rgba(6,37,36,0.12)] transition focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-700/15 dark:border-zinc-700 dark:bg-zinc-900">
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-amber-100 text-emerald-900 dark:bg-amber-400/15 dark:text-amber-300">
+        <div className="flex items-center gap-2 rounded-xl border-[1.5px] border-emerald-950/25 bg-white p-1.5 shadow-[3px_3px_0_0_rgba(6,37,36,0.1)] transition focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-700/15 dark:border-zinc-700 dark:bg-zinc-900">
+          <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-amber-100 text-emerald-900 dark:bg-amber-400/15 dark:text-amber-300">
             <Search className="size-5" aria-hidden />
           </span>
           <input
@@ -225,18 +241,20 @@ function ShopLink({ toBuy, className }: { toBuy: number; className?: string }) {
     <Link
       href="/store"
       className={cn(
-        "flex w-full items-center gap-3 rounded-2xl border border-zinc-200/90 bg-white p-4 transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-[3px_3px_0_0_rgba(6,37,36,0.08)] md:p-5 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700",
+        "ledger-sheet group flex w-full items-center gap-3 p-4 text-left transition hover:-translate-y-0.5 hover:border-zinc-300 dark:hover:border-zinc-700",
         className,
       )}
     >
       <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
-        <ShoppingCart className="size-5" />
+        <ShoppingCart className="size-5" aria-hidden />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[11px] font-bold tracking-wide text-zinc-500">At the shop?</span>
-        <span className="block truncate font-bold">{toBuy ? `${toBuy} thing${toBuy === 1 ? "" : "s"} to buy` : "Your list is empty"}</span>
+        <span className="folio block text-zinc-500">At the shop?</span>
+        <span className="mt-1 block truncate font-display text-lg font-semibold leading-tight">
+          {toBuy ? `${toBuy} thing${toBuy === 1 ? "" : "s"} to buy` : "Your list is empty"}
+        </span>
       </span>
-      <ChevronRight className="size-5 shrink-0 text-zinc-500" />
+      <ChevronRight className="size-5 shrink-0 text-zinc-500 transition group-hover:translate-x-0.5" aria-hidden />
     </Link>
   );
 }
@@ -247,7 +265,7 @@ function ShopLink({ toBuy, className }: { toBuy: number; className?: string }) {
 function NextUp({ cards }: { cards: Card[] }) {
   if (!cards.length) {
     return (
-      <div className="mt-5 flex items-center gap-3 rounded-2xl border-2 border-dashed border-zinc-300 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
+      <div className="mt-5 flex items-center gap-3 rounded-xl border-2 border-dashed border-zinc-300 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
         <CircleCheck className="size-6 shrink-0 text-emerald-600" />
         <p className="text-sm text-zinc-500">
           <span className="font-bold text-zinc-900 dark:text-zinc-100">You&apos;re all caught up.</span> Pantrio asks here when something might be finished.
@@ -255,36 +273,45 @@ function NextUp({ cards }: { cards: Card[] }) {
       </div>
     );
   }
+  const layout = cards.length === 2 ? "md:grid-cols-5" : cards.length === 3 ? "md:grid-cols-2" : "";
+  const span = (i: number) => (cards.length === 2 ? (i === 0 ? "md:col-span-3" : "md:col-span-2") : cards.length === 3 && i === 0 ? "md:col-span-2" : "");
   return (
-    <section className="mt-5" aria-label="Next up">
-      <h2 className="mb-3 flex items-center gap-3 font-display text-lg font-extrabold tracking-tight">
-        <span>{cards[0].k === "start" ? "Get started" : "Next up"}</span>
-        <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" aria-hidden />
-      </h2>
-      <div className={cn("grid grid-cols-1 gap-3 md:grid-cols-2", cards.length >= 3 && "lg:grid-cols-3")}>
-        {cards.map((c, i) => (
-          <TodayCard key={i} card={c} primary={i === 0} />
-        ))}
+    <section className="mt-7" aria-labelledby="next-up-heading">
+      <div className="mb-3 flex items-end justify-between gap-3 border-b-2 border-emerald-950 pb-2 dark:border-emerald-300">
+        <h2 id="next-up-heading" className="font-display text-2xl font-semibold leading-none tracking-[-0.02em]">
+          {cards[0].k === "start" ? "Get started" : "Next up"}
+        </h2>
+        <span className="folio text-zinc-500">{cards[0].k === "start" ? "The first step" : "In order"}</span>
       </div>
+      <ol className={cn("grid list-none grid-cols-1 gap-3", layout)} aria-label="Things to do next, in order">
+        {cards.map((c, i) => (
+          <li key={i} className={cn("relative h-full", span(i))}>
+            <span aria-hidden className={cn("pointer-events-none absolute right-5 top-5 z-10 font-display text-lg italic leading-none", i === 0 ? "text-amber-300/80" : "text-zinc-500")}>
+              {String(i + 1).padStart(2, "0")}
+            </span>
+            <TodayCard card={c} primary={i === 0} />
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }
 
 function Shell({ label, icon, tone = "brand", primary, children }: { label: string; icon: ReactNode; tone?: "brand" | "warn"; primary?: boolean; children: ReactNode }) {
   return (
-    <div
+    <article
       className={cn(
-        "flex h-full flex-col gap-3 rounded-2xl border p-5",
+        "flex h-full flex-col gap-3 rounded-xl border p-5",
         primary
-          ? "label-lift border-emerald-950 bg-emerald-950 text-emerald-50"
-          : "border-zinc-200/90 bg-white dark:border-zinc-800 dark:bg-zinc-900",
+          ? "border-emerald-950 bg-emerald-950 text-emerald-50 shadow-[4px_4px_0_0_rgba(6,37,36,0.16)] dark:border-emerald-800"
+          : "border-zinc-200 border-t-2 border-t-emerald-950 bg-white dark:border-zinc-800 dark:border-t-emerald-300 dark:bg-zinc-900",
       )}
     >
-      <span className={cn("flex items-center gap-1.5 text-xs font-extrabold tracking-wide", primary ? "text-amber-300" : tone === "warn" ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400")}>
+      <span className={cn("folio flex items-center gap-1.5 pr-8", primary ? "text-amber-300" : tone === "warn" ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400")}>
         {icon} {label}
       </span>
       {children}
-    </div>
+    </article>
   );
 }
 

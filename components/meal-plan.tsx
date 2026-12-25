@@ -1227,50 +1227,63 @@ function HeadsUp({
   };
 
   return (
-    <Card className="space-y-3 border-amber-200/80 bg-amber-50/60 p-4 dark:border-amber-500/20 dark:bg-amber-500/5">
-      {defrost.length > 0 && (
-        <div className="flex items-start gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
-            <Snowflake className="size-5" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-bold">Take out of the freezer tonight</p>
-            <p className="text-sm text-zinc-600 dark:text-zinc-300">
-              {defrost.map((d, i) => (
-                <span key={d.item.id}>
-                  {i > 0 && "; "}
-                  <b>{d.item.name}</b> for tomorrow&apos;s {d.dishes.join(" and ")}
-                </span>
-              ))}
-            </p>
-          </div>
+    <section className="ledger-sheet overflow-hidden" aria-labelledby="week-next-heading">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-b border-zinc-200 px-4 py-3 sm:px-5 dark:border-zinc-800">
+        <div>
+          <p className="folio text-emerald-800 dark:text-emerald-300">The week from here</p>
+          <h2 id="week-next-heading" className="mt-1 font-display text-2xl font-semibold leading-none tracking-[-0.02em]">
+            What comes next
+          </h2>
         </div>
-      )}
-
-      {useUp.length > 0 && (
-        <div className="flex items-start gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-100 text-lg dark:bg-amber-500/15">🥬</span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold">Use these up this week</p>
-            <p className="text-xs text-zinc-500">Not in any dish yet. Tap one to plan a meal with it.</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {useUp.map(({ item, by }) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onUse(item, by && by > today ? by : today)}
-                  className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-amber-200 bg-white py-1 pl-2 pr-2.5 text-sm transition hover:border-amber-300 hover:shadow-sm dark:border-amber-500/20 dark:bg-zinc-900"
-                >
-                  <span className="shrink-0 leading-none">{emojiFor(item.name, item.category)}</span>
-                  <span className="min-w-0 truncate font-semibold">{item.name}</span>
-                  <span className={cn("shrink-0 text-xs", by === today ? "font-bold text-rose-700 dark:text-rose-400" : "text-amber-700 dark:text-amber-400")}>{when(by)}</span>
-                </button>
-              ))}
+        <p className="font-display text-sm italic text-zinc-500">Tonight first, then the next few days.</p>
+      </div>
+      <ol className="divide-y divide-zinc-100 dark:divide-zinc-800">
+        {defrost.length > 0 && (
+          <li className="flex items-start gap-3 px-4 py-3.5 sm:px-5">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
+              <Snowflake className="size-5" aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <p className="folio text-sky-700 dark:text-sky-300">Tonight</p>
+              <p className="mt-1 text-sm font-bold">Take it out of the freezer</p>
+              <p className="text-sm text-zinc-600 dark:text-zinc-300">
+                {defrost.map((d, i) => (
+                  <span key={d.item.id}>
+                    {i > 0 && "; "}
+                    <b>{d.item.name}</b> for tomorrow&apos;s {d.dishes.join(" and ")}
+                  </span>
+                ))}
+              </p>
             </div>
-          </div>
-        </div>
-      )}
-    </Card>
+          </li>
+        )}
+
+        {useUp.length > 0 && (
+          <li className="flex items-start gap-3 px-4 py-3.5 sm:px-5">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-amber-100 text-lg dark:bg-amber-500/15">🥬</span>
+            <div className="min-w-0 flex-1">
+              <p className="folio text-amber-700 dark:text-amber-400">This week</p>
+              <p className="mt-1 text-sm font-bold">Still waiting to be planned</p>
+              <p className="text-xs text-zinc-500">Not in any dish yet. Tap one to plan a meal with it.</p>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {useUp.map(({ item, by }) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onUse(item, by && by > today ? by : today)}
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-amber-200 bg-white py-1 pl-2 pr-2.5 text-sm transition hover:border-amber-300 hover:shadow-sm dark:border-amber-500/20 dark:bg-zinc-900"
+                  >
+                    <span className="shrink-0 leading-none">{emojiFor(item.name, item.category)}</span>
+                    <span className="min-w-0 truncate font-semibold">{item.name}</span>
+                    <span className={cn("shrink-0 text-xs", by === today ? "font-bold text-rose-700 dark:text-rose-400" : "text-amber-700 dark:text-amber-400")}>{when(by)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </li>
+        )}
+      </ol>
+    </section>
   );
 }
 
